@@ -5,7 +5,6 @@ import (
 	"io"
 	"pimtrace"
 	"pimtrace/ast"
-	"reflect"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -83,20 +82,7 @@ func Describe(data pimtrace.Data, maxSample int) []FieldDescription {
 				desc.MatchCount++
 				typeStr := "nil"
 				if rawVal != nil {
-					if pimVal, ok := rawVal.(pimtrace.Value); ok {
-						typeStr = strings.ToLower(fmt.Sprintf("%v", pimVal.Type()))
-					} else {
-						t := reflect.TypeOf(rawVal)
-						if t != nil {
-							name := t.Name()
-							if name == "" {
-								name = t.String()
-							}
-							typeStr = strings.ToLower(strings.TrimPrefix(name, "pimtrace."))
-						} else {
-							typeStr = "unknown"
-						}
-					}
+					typeStr = strings.ToLower(fmt.Sprintf("%v", rawVal.Type()))
 				}
 				desc.ObservedTypes[typeStr] = true
 			}
