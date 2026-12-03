@@ -56,13 +56,17 @@ PIMTrace provides three main tools, each targeting a specific data format:
 All tools follow a similar usage pattern:
 
 ```bash
+# Concise form (parser defaults to basic; input-type inferred from known extensions):
+csvtrace -input expenses.csv -output-type table filter c.Category icontains .Food into table c.Date c.Amount
+
+# Explicit form (required for stdin or ambiguous filenames):
 toolname -input <file> -input-type <type> -parser basic -output-type <type> [QUERY]
 ```
 
 *   `-input`: The source file (defaults to stdin `-`).
-*   `-input-type <type>`: Specifies the input format. (Defaults to `list`, which prints available types and exits).
+*   `-input-type <type>`: Specifies the input format. When reading named files with recognized extensions (`.csv`, `.ics`/`.ical`, `.eml`, `.mbox`, `.mbox.gz`, `.mbox.tar`, `.mbox.tar.gz`/`.mbox.tgz`), `-input-type` is inferred automatically; explicit `-input-type` always overrides inference and is required when reading stdin (`-input -`) or unknown extensions.
 *   `-output-type <type>`: Specifies the output format. (Defaults to `list`, which prints available types and exits).
-*   `-parser basic`: **Required.** Specifies the query parser to use.
+*   `-parser <name>`: Specifies the query parser (defaults to `basic`, currently the only supported parser).
 *   `[QUERY]`: The sequence of operations to perform on the data.
 
 ## Exit Codes and Streams
@@ -139,8 +143,8 @@ For comprehensive information on how to construct queries, use functions, and se
 **Q: Why `*trace`?**
 A: It's a nod to `dtrace`. While the functionality is different, the spirit of powerful, on-the-fly instrumentation and querying is similar.
 
-**Q: Why do I need `-parser basic`?**
-A: Currently, `basic` is the only implemented parser. It allows for simple, space-separated queries. We require the flag to ensure backward compatibility if/when a more complex parser is introduced.
+**Q: Why is `-parser basic` optional?**
+A: `basic` is currently the only implemented parser, so `-parser` defaults to `basic`. You can still pass `-parser basic` explicitly for script clarity and forward compatibility if future parsers are added.
 
 **Q: Can it handle huge files?**
 A: It depends. `csvtrace` and `mailtrace` (in mbox mode) stream data, so they are generally memory-efficient. However, sorting or summarizing requires holding the result set in memory.

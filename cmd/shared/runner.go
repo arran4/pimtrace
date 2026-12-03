@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"pimtrace"
 	"pimtrace/argparsers/basic"
@@ -24,10 +25,12 @@ type Config struct {
 
 	Name string
 
-	PrintQueryHelp func(w io.Writer, parser string)
-	PrintVersion   func(w io.Writer)
-	InputHandler   func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
-	OutputHandler  func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
+	PrintQueryHelp      func(w io.Writer, parser string)
+	PrintVersion        func(w io.Writer)
+	InputHandler        func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
+	OutputHandler       func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
+	InferInputType      func(inputFile string) (string, error)
+	SupportedInputTypes []string
 
 	Progressor bool
 }
@@ -47,11 +50,11 @@ func Run(c *Config) int {
 	f.SetOutput(c.Stderr)
 
 	var (
-		inputType    = f.String("input-type", "list", "The input type")
+		inputType    = f.String("input-type", "list", "The input type (inferred from known file extensions; required for stdin)")
 		inputFile    = f.String("input", "-", "Input file or - for stdin")
 		outputType   = f.String("output-type", "list", "The output type")
 		outputFile   = f.String("output", "-", "Output file or - for stdout")
-		parser       = f.String("parser", "", "Select the query parser (currently only `basic` is supported)")
+		parser       = f.String("parser", "basic", "Select the query parser (defaults to `basic`, currently the only supported parser)")
 		versionFlag  = f.Bool("version", false, "Prints the version")
 		helpFlag     = f.Bool("help", false, "Prints help")
 		describeFlag = f.Bool("describe", false, "Discovers and describes the available schema/fields")
@@ -110,6 +113,29 @@ func Run(c *Config) int {
 		return 2
 	}
 
+	explicit := make(map[string]bool)
+	f.Visit(func(fl *flag.Flag) {
+		explicit[fl.Name] = true
+	})
+
+	resolvedInputType := *inputType
+	if !explicit["input-type"] && c.InferInputType != nil {
+		if *inputFile == "-" {
+			if len(c.SupportedInputTypes) > 0 {
+				_, _ = fmt.Fprintf(c.Stderr, "Error: -input-type is required when reading from stdin (-input -); specify -input-type explicitly (supported: %s)\n", strings.Join(c.SupportedInputTypes, ", "))
+			} else {
+				_, _ = fmt.Fprintln(c.Stderr, "Error: -input-type is required when reading from stdin (-input -); specify -input-type explicitly")
+			}
+			return 2
+		}
+		inferred, err := c.InferInputType(*inputFile)
+		if err != nil {
+			_, _ = fmt.Fprintf(c.Stderr, "Error: %s\n", err)
+			return 2
+		}
+		resolvedInputType = inferred
+	}
+
 	// Since basic parser allows empty trailing tokens, we skip the secondary "f.NArg() == 0" check.
 	// This also resolves a staticcheck SA9003 empty branch warning.
 
@@ -120,7 +146,7 @@ func Run(c *Config) int {
 		iops = append(iops, "progressor")
 	}
 
-	data, err := c.InputHandler(*inputType, *inputFile, iops...)
+	data, err := c.InputHandler(resolvedInputType, *inputFile, iops...)
 	if err != nil {
 		_, _ = fmt.Fprintf(c.Stderr, "Read Error: %s\n", err)
 		return 1

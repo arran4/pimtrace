@@ -17,6 +17,15 @@ var (
 	date    = "unknown"
 )
 
+var icalSupportedInputTypes = []string{"ical"}
+
+func inferICalInputType(inputFile string) (string, error) {
+	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
+		{Suffix: ".ics", InputType: "ical"},
+		{Suffix: ".ical", InputType: "ical"},
+	}, icalSupportedInputTypes)
+}
+
 func main() {
 	os.Exit(shared.Run(&shared.Config{
 		Stdout:         os.Stdout,
@@ -32,15 +41,17 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
+		InferInputType:      inferICalInputType,
+		SupportedInputTypes: icalSupportedInputTypes,
 	}))
 }
 
 func PrintQueryHelp(w io.Writer, parser string) {
 	_, _ = fmt.Fprintln(w, "This tool is for helping you filter, query and summarize ical files in a comprehensible way")
 	_, _ = fmt.Fprintln(w, "The usage is as follows:")
-	_, _ = fmt.Fprintln(w, "\ticaltrace -parser basic -input events.ical -input-type ical -output table $QUERY")
-	_, _ = fmt.Fprintln(w, "In this example it selects the basic parser, reads from events.ical, of the type ical. Outputs a table")
-	_, _ = fmt.Fprintln(w, "and runs query $QUERY. You are required to specify all of these arguments.")
+	_, _ = fmt.Fprintln(w, "\ticaltrace -input events.ics -output-type table $QUERY")
+	_, _ = fmt.Fprintln(w, "\ticaltrace -parser basic -input events.ical -input-type ical -output-type table $QUERY")
+	_, _ = fmt.Fprintln(w, "By default -parser defaults to basic and -input-type is inferred from known extensions (.ics, .ical); specify -input-type explicitly when reading stdin.")
 	_, _ = fmt.Fprintln(w, "")
 	switch parser {
 	case "basic":
