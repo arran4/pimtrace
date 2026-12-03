@@ -22,7 +22,7 @@ func isNilEntry(e pimtrace.Entry) bool {
 	}
 	v := reflect.ValueOf(e)
 	switch v.Kind() {
-	case reflect.Ptr, reflect.Interface, reflect.Slice, reflect.Map, reflect.Func, reflect.Chan:
+	case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map, reflect.Func, reflect.Chan:
 		return v.IsNil()
 	}
 	return false
