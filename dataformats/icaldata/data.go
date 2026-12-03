@@ -13,12 +13,23 @@ var (
 	ErrHeaderError = errors.New("header error")
 )
 
+// SourceCalendarMetadata retains calendar-level properties, timezone definitions,
+// and non-row passthrough components from the parsed source calendar so native
+// iCalendar output preserves metadata and extensions without inventing fields.
+type SourceCalendarMetadata struct {
+	SourceFile            string
+	CalendarProperties    []ics.CalendarProperty
+	Timezones             []*ics.VTimezone
+	PassthroughComponents []ics.Component
+}
+
 type ICalWithSource struct {
 	Component     ics.Component
 	ComponentBase *ics.ComponentBase
 	SourceType    string
 	SourceFile    string
 	Header        map[string]int
+	CalendarMeta  *SourceCalendarMetadata
 }
 
 var _ pimtrace.Entry = (*ICalWithSource)(nil)
