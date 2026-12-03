@@ -1,0 +1,8 @@
+Verify csvtrace -version writes build version metadata to stdout with empty stderr and exit 0.
+
+-- args.json --
+["-version"]
+-- stdin --
+-- stdout.golden --
+dev none unknown
+-- stderr.golden --
