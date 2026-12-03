@@ -56,6 +56,7 @@ Expressions represent data points from the underlying records, transformed value
 *   `c.<ColumnName>` : Refers to a CSV or general table column (e.g., `c.Amount`).
 *   `h.<HeaderName>` : Refers to a Mail header field (e.g., `h.From`).
 *   `p.<PropertyName>` : Refers to an iCalendar property (e.g., `p.DTSTART`).
+*   `component` / `type` : Refers to the iCalendar component token (e.g., `VEVENT`, `VTODO`, or an `X-*` extension component when `-include-generic` is enabled in `icaltrace`).
 
 ### Functions
 Functions transform values or extract information. They are prefixed with `f.` and take arguments in brackets `[]` without spaces.
