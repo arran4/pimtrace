@@ -37,7 +37,7 @@ var _ ast.ValueExpression = ast.EntryExpression("")
 func FilterIdentify(s string) (any, error) {
 	ss := strings.SplitN(s, ".", 2)
 	switch ss[0] {
-	case "into", "filter", "where", "sort", "limit":
+	case "into", "filter", "where", "sort", "limit", "expand":
 		return Terminator(s), nil
 	case "not":
 		return FilterNot(s), nil
@@ -47,13 +47,9 @@ func FilterIdentify(s string) (any, error) {
 		return FilterContains(s), nil
 	case "icontains":
 		return FilterIContains(s), nil
-	case "h", "header":
+	case "h", "header", "p", "property", "c", "column", "sub", "subcomponents", "parent", "child":
 		return ast.EntryExpression(s), nil
-	case "p", "property":
-		return ast.EntryExpression(s), nil
-	case "c", "column":
-		return ast.EntryExpression(s), nil
-	case "component", "type":
+	case "component", "type", "child_index":
 		if len(ss) == 1 {
 			return ast.EntryExpression(s), nil
 		}
@@ -74,7 +70,7 @@ func IntoIdentify(args []string) (any, []string, error) {
 	}
 	ss := strings.SplitN(args[0], ".", 2)
 	switch ss[0] {
-	case "into", "filter", "where", "sort", "calculate", "limit":
+	case "into", "filter", "where", "sort", "calculate", "limit", "expand":
 		return Terminator(args[0]), args[0:], nil
 	case "asc":
 		if len(ss) == 1 {
@@ -84,13 +80,9 @@ func IntoIdentify(args []string) (any, []string, error) {
 		if len(ss) == 1 {
 			return ast.Descending, args[1:], nil
 		}
-	case "h", "header":
+	case "h", "header", "p", "property", "c", "column", "sub", "subcomponents", "parent", "child":
 		return ast.EntryExpression(args[0]), args[1:], nil
-	case "p", "property":
-		return ast.EntryExpression(args[0]), args[1:], nil
-	case "c", "column":
-		return ast.EntryExpression(args[0]), args[1:], nil
-	case "component", "type":
+	case "component", "type", "child_index":
 		if len(ss) == 1 {
 			return ast.EntryExpression(args[0]), args[1:], nil
 		}
@@ -110,13 +102,9 @@ func FunctionParameterExpressionIdentify(args []string) (any, []string, error) {
 	}
 	ss := strings.SplitN(args[0], ".", 2)
 	switch ss[0] {
-	case "h", "header":
+	case "h", "header", "p", "property", "c", "column", "sub", "subcomponents", "parent", "child":
 		return ast.EntryExpression(args[0]), args[1:], nil
-	case "p", "property":
-		return ast.EntryExpression(args[0]), args[1:], nil
-	case "c", "column":
-		return ast.EntryExpression(args[0]), args[1:], nil
-	case "component", "type":
+	case "component", "type", "child_index":
 		if len(ss) == 1 {
 			return ast.EntryExpression(args[0]), args[1:], nil
 		}
@@ -637,6 +625,21 @@ func ParseLimit(args []string) (ast.Operation, []string, error) {
 	return &ast.LimitTransformer{Limit: limit}, args[1:], nil
 }
 
+func ParseExpand(args []string) (ast.Operation, []string, error) {
+	if len(args) == 0 {
+		return nil, nil, fmt.Errorf("expand requires a collection expression (e.g. sub.VALARM)")
+	}
+	t, remain, err := FunctionParameterExpressionIdentify(args)
+	if err != nil {
+		return nil, nil, fmt.Errorf("expand: %w", err)
+	}
+	expr, ok := t.(ast.ValueExpression)
+	if !ok {
+		return nil, nil, fmt.Errorf("expand requires a value expression, got %T", t)
+	}
+	return &ast.ExpandTransformer{Expression: expr}, remain, nil
+}
+
 func TokenMatcher(inputTokens []any, matchTokens ...any) []any {
 	var result []any = nil
 	for i := 0; i < len(matchTokens); i++ {
@@ -756,6 +759,15 @@ func ParseOperations(args []string) (ast.Operation, error) {
 			op, remain, err := ParseLimit(p[1:])
 			if err != nil {
 				return nil, fmt.Errorf("parse limit: %w", err)
+			}
+			p = remain
+			if op != nil {
+				result.Statements = append(result.Statements, op)
+			}
+		case "expand":
+			op, remain, err := ParseExpand(p[1:])
+			if err != nil {
+				return nil, fmt.Errorf("parse expand: %w", err)
 			}
 			p = remain
 			if op != nil {
