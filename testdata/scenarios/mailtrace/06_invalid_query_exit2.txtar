@@ -1,0 +1,18 @@
+Verify mailtrace rejects invalid query syntax with exit status 2 and stderr diagnostic.
+
+-- meta.json --
+{
+  "no_golden_update": true
+}
+-- args.json --
+["-parser", "basic", "-input", "-", "-input-type", "mailfile", "-output-type", "table", "invalidop"]
+-- stdin --
+From: a@example.com
+Subject: One
+
+Hello
+-- exit.txt --
+2
+-- stdout.golden --
+-- stderr.golden --
+Parse Error: unknown expression: invalidop

@@ -1,0 +1,18 @@
+Verify mailtrace -help prints CLI usage, mail grammar help, and supported formats to stdout with empty stderr and exit 0.
+
+-- meta.json --
+{
+  "stdout_contains": [
+    "Usage:  mailtrace [Flags] [Query]",
+    "-input-type string",
+    "-output-type string",
+    "List of supported input types:",
+    "mbox",
+    "mailfile"
+  ],
+  "no_golden_update": true
+}
+-- args.json --
+["-help"]
+-- stdin --
+-- stderr.golden --

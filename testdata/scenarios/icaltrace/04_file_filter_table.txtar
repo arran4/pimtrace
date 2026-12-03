@@ -1,0 +1,28 @@
+Verify icaltrace filters a named .ics file and projects SUMMARY and DTSTART into an ASCII table.
+
+-- args.json --
+["-parser", "basic", "-input", "${WORK}/calendar.ics", "-input-type", "ical", "-output-type", "table", "filter", "p.SUMMARY", "icontains", ".standup", "into", "table", "p.SUMMARY", "p.DTSTART"]
+-- files/calendar.ics --
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//EN
+BEGIN:VEVENT
+UID:evt-1
+DTSTART:20240101T100000Z
+DTEND:20240101T110000Z
+SUMMARY:Daily Standup
+END:VEVENT
+BEGIN:VEVENT
+UID:evt-2
+DTSTART:20240102T140000Z
+DTEND:20240102T150000Z
+SUMMARY:Planning
+END:VEVENT
+END:VCALENDAR
+-- stdout.golden --
++---------------+------------------+
+|    SUMMARY    |     DTSTART      |
++---------------+------------------+
+| Daily Standup | 20240101T100000Z |
++---------------+------------------+
+-- stderr.golden --
