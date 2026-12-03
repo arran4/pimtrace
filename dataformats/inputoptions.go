@@ -12,6 +12,45 @@ import (
 
 type ReaderStreamMapper func(io.Reader) (io.Reader, error)
 
+// StrictMode controls whether record-level parse failures abort immediately (true)
+// or are skipped and reported as a PartialResultError (false, default).
+type StrictMode bool
+
+// IsStrict reports whether strict input parsing was requested via ops.
+func IsStrict(ops []any) bool {
+	for _, op := range ops {
+		switch v := op.(type) {
+		case StrictMode:
+			if v {
+				return true
+			}
+		case string:
+			if v == "strict" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// FilterSemanticOptions returns only non-stream-transforming policy options from ops
+// so nested readers (ReadFile, ReadTarStream, member parsers) do not re-apply
+// decompression or progress stream wrappers multiple times.
+func FilterSemanticOptions(ops []any) []any {
+	var semantic []any
+	for _, op := range ops {
+		switch v := op.(type) {
+		case StrictMode:
+			semantic = append(semantic, v)
+		case string:
+			if v == "strict" {
+				semantic = append(semantic, v)
+			}
+		}
+	}
+	return semantic
+}
+
 var Gzip ReaderStreamMapper = fgzip
 
 func fgzip(reader io.Reader) (io.Reader, error) {
@@ -125,9 +164,12 @@ func ReaderStreamMapperOptionProcessor(f io.Reader, ops []any) (io.Reader, []io.
 			// Injected stdin
 		case io.Writer:
 			// Injected stdout/stderr
+		case StrictMode:
+			// Semantic parsing policy handled by readers
 		case string:
-			// "progressor" flag passing
-			if op == "progressor" {
+			// "progressor" flag passing; "strict" handled by readers
+			switch op {
+			case "progressor":
 				var err error
 				ff, err = NewProgressor()(ff)
 				if err != nil {
@@ -136,6 +178,10 @@ func ReaderStreamMapperOptionProcessor(f io.Reader, ops []any) (io.Reader, []io.
 				if fc, ok := ff.(io.Closer); ok {
 					closers = append(closers, fc)
 				}
+			case "strict":
+				// Handled by record readers
+			default:
+				return nil, closers, fmt.Errorf("unknown string option: %q", op)
 			}
 		default:
 			return nil, closers, fmt.Errorf("unknown option: %T %v", op, op)
