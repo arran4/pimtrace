@@ -107,6 +107,15 @@ If you have an unfamiliar file and don't know what columns or headers you can qu
      into table c.Name c.Balance
    ```
 
+### Exact Decimal Aggregation (`f.sum`)
+`f.sum[expr]` preserves exact integer results (`SimpleIntegerValue`) when all inputs are integers (failing on integer overflow instead of wrapping), and uses exact base-10 decimal arithmetic (`SimpleDecimalValue`) whenever any input has a fractional component (so `0.1 + 0.2` produces `0.3`, with trailing fractional zeroes normalized). Blank/null cells are skipped as missing, while non-numeric text or non-finite floats return an error.
+
+```bash
+printf "Category,Amount\nFood,10.25\nFood,5.25\nTransport,4.50\n" | \
+  csvtrace -input - -input-type csv -parser basic -output-type csv \
+  into summary c.Category calculate f.sum[c.Amount]
+```
+
 You can also use this with standard input by passing "-input -":
 ```bash
 cat data.csv | csvtrace -input - -input-type csv -describe
