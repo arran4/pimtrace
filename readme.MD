@@ -56,8 +56,8 @@ PIMTrace provides three main tools, each targeting a specific data format:
 All tools follow a similar usage pattern:
 
 ```bash
-# Concise form (parser defaults to basic; input-type inferred from known extensions):
-csvtrace -input expenses.csv -output-type table filter c.Category icontains .Food into table c.Date c.Amount
+# Concise form (parser defaults to basic; input-type inferred; output-type negotiated):
+csvtrace -input expenses.csv filter c.Category icontains .Food into table c.Date c.Amount
 
 # Explicit form (required for stdin or ambiguous filenames):
 toolname -input <file> -input-type <type> -parser basic -output-type <type> [QUERY]
@@ -65,7 +65,7 @@ toolname -input <file> -input-type <type> -parser basic -output-type <type> [QUE
 
 *   `-input`: The source file (defaults to stdin `-`).
 *   `-input-type <type>`: Specifies the input format. When reading named files with recognized extensions (`.csv`, `.ics`/`.ical`, `.eml`, `.mbox`, `.mbox.gz`, `.mbox.tar`, `.mbox.tar.gz`/`.mbox.tgz`), `-input-type` is inferred automatically; explicit `-input-type` always overrides inference and is required when reading stdin (`-input -`) or unknown extensions.
-*   `-output-type <type>`: Specifies the output format. (Defaults to `list`, which prints available types and exits).
+*   `-output-type <type>`: Specifies the output format. When omitted, PIMTrace negotiates a format from the input type (`csv`->`csv`, `ical`->`ical`, `mailfile`->`mailfile`, `mbox*`->`mbox`) and the last shape-changing operation (`into table`/`into summary` -> `table`, `into mbox` -> `mbox`), falling back to `list` with a stderr notice if unsupported. Explicit `-output-type` always overrides negotiation (never silently falling back).
 *   `-parser <name>`: Specifies the query parser (defaults to `basic`, currently the only supported parser).
 *   `[QUERY]`: The sequence of operations to perform on the data.
 

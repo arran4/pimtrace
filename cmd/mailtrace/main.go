@@ -30,6 +30,17 @@ func inferMailInputType(inputFile string) (string, error) {
 	}, mailSupportedInputTypes)
 }
 
+func mailNativeOutputPreference(inputType string) string {
+	switch inputType {
+	case "mailfile":
+		return "mailfile"
+	case "mbox", "mboxgz", "mboxtar", "mboxtargz":
+		return "mbox"
+	default:
+		return "list"
+	}
+}
+
 func main() {
 	os.Exit(shared.Run(&shared.Config{
 		Stdout:         os.Stdout,
@@ -45,9 +56,11 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
-		InferInputType:      inferMailInputType,
-		SupportedInputTypes: mailSupportedInputTypes,
-		Progressor:          true,
+		InferInputType:         inferMailInputType,
+		SupportedInputTypes:    mailSupportedInputTypes,
+		NativeOutputPreference: mailNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
+		Progressor:             true,
 	}))
 }
 

@@ -26,6 +26,15 @@ func inferCSVInputType(inputFile string) (string, error) {
 	}, csvSupportedInputTypes)
 }
 
+func csvNativeOutputPreference(inputType string) string {
+	switch inputType {
+	case "csv":
+		return "csv"
+	default:
+		return "list"
+	}
+}
+
 func main() {
 	os.Exit(shared.Run(&shared.Config{
 		Stdout:         os.Stdout,
@@ -41,8 +50,10 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return dataformats.OutputHandler(data, outputType, outputFile, customOutputs, stdout)
 		},
-		InferInputType:      inferCSVInputType,
-		SupportedInputTypes: csvSupportedInputTypes,
+		InferInputType:         inferCSVInputType,
+		SupportedInputTypes:    csvSupportedInputTypes,
+		NativeOutputPreference: csvNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
 	}))
 }
 
