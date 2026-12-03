@@ -30,6 +30,11 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 		return nil, fmt.Errorf("ical stream: %w", err)
 	}
 
+	calMeta := &SourceCalendarMetadata{
+		SourceFile:         fName,
+		CalendarProperties: append([]ics.CalendarProperty(nil), cs.CalendarProperties...),
+	}
+
 	type discoveredStat struct {
 		count int
 		props map[string]bool
@@ -48,7 +53,10 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 			cb = &c.ComponentBase
 		case *ics.VJournal:
 			cb = &c.ComponentBase
-		case *ics.VTimezone, *ics.VAlarm:
+		case *ics.VTimezone:
+			calMeta.Timezones = append(calMeta.Timezones, c)
+			continue
+		case *ics.VAlarm:
 			continue
 		case *ics.GeneralComponent:
 			token := c.Token
@@ -59,6 +67,7 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 				return nil, fmt.Errorf("ical stream %s: unsupported generic/extension component %q", fName, token)
 			}
 			if !includeGeneric {
+				calMeta.PassthroughComponents = append(calMeta.PassthroughComponents, c)
 				st, ok := skippedGeneric[token]
 				if !ok {
 					st = &discoveredStat{props: make(map[string]bool)}
@@ -87,6 +96,7 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 			Header:        header,
 			SourceFile:    fName,
 			SourceType:    fType,
+			CalendarMeta:  calMeta,
 		})
 	}
 
