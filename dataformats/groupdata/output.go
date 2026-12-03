@@ -6,6 +6,16 @@ import (
 	"pimtrace/dataformats/tabledata"
 )
 
+var _ pimtrace.TSVOutputCapable = (*Data)(nil)
+
+func (d Data) WriteTSVFile(fName string) error {
+	return pimtrace.WriteFileWrapper("TSV", fName, d.WriteTSVStream)
+}
+
+func (d Data) WriteTSVStream(f io.Writer, fName string) error {
+	return tabledata.WriteTsv(d, f)
+}
+
 func (d Data) WriteCSVFile(fName string) error {
 	return pimtrace.WriteFileWrapper("CSV", fName, d.WriteCSVStream)
 }
