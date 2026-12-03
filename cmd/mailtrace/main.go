@@ -17,6 +17,19 @@ var (
 	date    = "unknown"
 )
 
+var mailSupportedInputTypes = []string{"mailfile", "mbox", "mboxgz", "mboxtar", "mboxtargz"}
+
+func inferMailInputType(inputFile string) (string, error) {
+	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
+		{Suffix: ".mbox.tar.gz", InputType: "mboxtargz"},
+		{Suffix: ".mbox.tgz", InputType: "mboxtargz"},
+		{Suffix: ".mbox.tar", InputType: "mboxtar"},
+		{Suffix: ".mbox.gz", InputType: "mboxgz"},
+		{Suffix: ".mbox", InputType: "mbox"},
+		{Suffix: ".eml", InputType: "mailfile"},
+	}, mailSupportedInputTypes)
+}
+
 func main() {
 	os.Exit(shared.Run(&shared.Config{
 		Stdout:         os.Stdout,
@@ -32,16 +45,18 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
-		Progressor: true,
+		InferInputType:      inferMailInputType,
+		SupportedInputTypes: mailSupportedInputTypes,
+		Progressor:          true,
 	}))
 }
 
 func PrintQueryHelp(w io.Writer, parser string) {
 	_, _ = fmt.Fprintln(w, "This tool is for helping you filter, query and summarize mail files in a comprehensible way")
 	_, _ = fmt.Fprintln(w, "The usage is as follows:")
-	_, _ = fmt.Fprintln(w, "\tmailtrace -parser basic -input mail.mbox -input-type mbox -output table $QUERY")
-	_, _ = fmt.Fprintln(w, "In this example it selects the basic parser, reads from mail.mbox, of the type mbox. Outputs a table")
-	_, _ = fmt.Fprintln(w, "and runs query $QUERY. You are required to specify all of these arguments.")
+	_, _ = fmt.Fprintln(w, "\tmailtrace -input mail.mbox -output-type table $QUERY")
+	_, _ = fmt.Fprintln(w, "\tmailtrace -parser basic -input mail.mbox -input-type mbox -output-type table $QUERY")
+	_, _ = fmt.Fprintln(w, "By default -parser defaults to basic and -input-type is inferred from known extensions (.eml, .mbox, .mbox.gz, .mbox.tar, .mbox.tar.gz, .mbox.tgz); specify -input-type explicitly when reading stdin.")
 	_, _ = fmt.Fprintln(w, "")
 	switch parser {
 	case "basic":
