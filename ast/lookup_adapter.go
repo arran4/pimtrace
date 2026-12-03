@@ -104,6 +104,13 @@ func (p *prefixPathor) Find(path string, opts ...lookup.Runner) lookup.Pathor {
 	if err == nil {
 		return wrapValueAsPathor(val, opts...)
 	}
+	if isEntryNamespacePrefix(path) && isMissingFieldError(err) {
+		return &prefixPathor{
+			Pathor: lookup.NewInvalidor(full, err),
+			entry:  p.entry,
+			prefix: full,
+		}
+	}
 	return lookup.NewInvalidor(full, err)
 }
 
@@ -132,17 +139,30 @@ func (a *arrayPathor) Find(path string, opts ...lookup.Runner) lookup.Pathor {
 		return a
 	}
 	if path != "" {
-		idx, err := strconv.Atoi(path)
-		if err != nil {
-			return lookup.NewInvalidor(path, fmt.Errorf("invalid collection index %q: %w", path, err))
+		if idx, err := strconv.Atoi(path); err == nil {
+			return a.atIndex(idx, path, opts...)
 		}
-		return a.atIndex(idx, path)
+		if entry, ok := a.val.(pimtrace.Entry); ok {
+			val, err := entry.Get(path)
+			if err == nil {
+				return wrapValueAsPathor(val, opts...)
+			}
+			if isEntryNamespacePrefix(path) && isMissingFieldError(err) {
+				return &prefixPathor{
+					Pathor: lookup.NewInvalidor(path, err),
+					entry:  entry,
+					prefix: path,
+				}
+			}
+			return lookup.NewInvalidor(path, err)
+		}
+		return lookup.NewInvalidor(path, fmt.Errorf("invalid collection index %q", path))
 	}
 	// Apply lookup.Runner options (e.g. lookup.Index("0") from CompileSimplePath "[0]")
 	return runOptsOnPathor(a, opts)
 }
 
-func (a *arrayPathor) atIndex(idx int, label string) lookup.Pathor {
+func (a *arrayPathor) atIndex(idx int, label string, opts ...lookup.Runner) lookup.Pathor {
 	orig := idx
 	if idx < 0 {
 		idx = len(a.items) + idx
@@ -150,7 +170,7 @@ func (a *arrayPathor) atIndex(idx int, label string) lookup.Pathor {
 	if idx < 0 || idx >= len(a.items) {
 		return lookup.NewInvalidor(label, fmt.Errorf("index %d out of range for collection of length %d", orig, len(a.items)))
 	}
-	return wrapValueAsPathor(a.items[idx])
+	return wrapValueAsPathor(a.items[idx], opts...)
 }
 
 func wrapValueAsPathor(val pimtrace.Value, opts ...lookup.Runner) lookup.Pathor {
@@ -158,20 +178,17 @@ func wrapValueAsPathor(val pimtrace.Value, opts ...lookup.Runner) lookup.Pathor 
 		return lookup.Reflect(&pimtrace.SimpleNilValue{})
 	}
 	var base lookup.Pathor
-	switch tv := val.(type) {
-	case pimtrace.Entry:
-		if isNilEntryValue(tv) {
+	if arr, ok := val.(pimtrace.SimpleArrayValue); ok {
+		base = newArrayPathor(arr, arr.Array())
+	} else if val.Type() == pimtrace.Array {
+		base = newArrayPathor(val, val.Array())
+	} else if entry, ok := val.(pimtrace.Entry); ok {
+		if isNilEntryValue(entry) {
 			return lookup.NewInvalidor("", fmt.Errorf("nil entry (%T)", val))
 		}
-		base = NewEntryPathor(tv)
-	case pimtrace.SimpleArrayValue:
-		base = newArrayPathor(tv, tv.Array())
-	default:
-		if val.Type() == pimtrace.Array {
-			base = newArrayPathor(val, val.Array())
-		} else {
-			base = lookup.Reflect(val)
-		}
+		base = NewEntryPathor(entry)
+	} else {
+		base = lookup.Reflect(val)
 	}
 	if len(opts) > 0 {
 		return runOptsOnPathor(base, opts)

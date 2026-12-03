@@ -140,6 +140,19 @@ icaltrace -input calendar.ics -input-type ical -include-generic -parser basic -o
   into table component p.SUMMARY
 ```
 
+Find events that have reminders (`VALARM`) without flattening, or explicitly `expand` alarms while keeping parent event summaries:
+```bash
+# Parent-only summary showing events with multiple reminders:
+icaltrace -input alarms.ics -input-type ical -parser basic -output-type table \
+  filter sub.VALARM.count gt .1 \
+  into table p.SUMMARY sub.VALARM.count sub.VALARM[0].p.ACTION
+
+# Explicit expansion per alarm (retains parent identity and trigger type):
+icaltrace -input alarms.ics -input-type ical -parser basic -output-type table \
+  expand sub.VALARM \
+  into table parent.p.SUMMARY child.p.ACTION child.p.TRIGGER child.p.TRIGGER.type
+```
+
 ---
 
 ## Pipelines (stdin/stdout)

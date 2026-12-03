@@ -31,30 +31,24 @@ func (s *ICalWithSource) Self() *ICalWithSource {
 // ComponentType returns the iCalendar component token for this entry
 // (e.g., VEVENT, VTODO, or an extension token such as X-CUSTOM).
 func (s *ICalWithSource) ComponentType() string {
-	if s.Component == nil {
-		return "UNKNOWN"
+	tok, _, _ := componentTokenAndBase(s.Component)
+	return tok
+}
+
+// SubComponents returns all immediate nested subcomponents in original calendar order.
+func (s *ICalWithSource) SubComponents() []*SubComponentEntry {
+	if s == nil || s.Component == nil {
+		return nil
 	}
-	switch c := s.Component.(type) {
-	case *ics.VEvent:
-		return "VEVENT"
-	case *ics.VTodo:
-		return "VTODO"
-	case *ics.VJournal:
-		return "VJOURNAL"
-	case *ics.VBusy:
-		return "VBUSY"
-	case *ics.VTimezone:
-		return "VTIMEZONE"
-	case *ics.VAlarm:
-		return "VALARM"
-	case *ics.GeneralComponent:
-		if c.Token != "" {
-			return c.Token
+	subs := s.Component.SubComponents()
+	out := make([]*SubComponentEntry, 0, len(subs))
+	for i, sc := range subs {
+		if sc == nil {
+			continue
 		}
-		return "UNKNOWN"
-	default:
-		return fmt.Sprintf("%T", s.Component)
+		out = append(out, newSubComponentEntry(sc, s, i))
 	}
+	return out
 }
 
 func (s *ICalWithSource) SchemaFields() []pimtrace.FieldDescriptor {
@@ -77,6 +71,53 @@ func (s *ICalWithSource) SchemaFields() []pimtrace.FieldDescriptor {
 					QueryExpression: "p." + prop.IANAToken,
 					Component:       compType,
 				})
+			}
+		}
+	}
+
+	subs := s.SubComponents()
+	if len(subs) > 0 {
+		fields = append(fields, pimtrace.FieldDescriptor{
+			Name:            "subcomponents",
+			QueryExpression: "sub",
+			Component:       compType,
+		})
+		seenSubTok := make(map[string]bool)
+		seenSubProp := make(map[string]bool)
+		for _, sub := range subs {
+			if !seenSubTok[sub.Token] {
+				seenSubTok[sub.Token] = true
+				fields = append(fields,
+					pimtrace.FieldDescriptor{
+						Name:            sub.Token,
+						QueryExpression: "sub." + sub.Token,
+						Component:       compType,
+					},
+					pimtrace.FieldDescriptor{
+						Name:            sub.Token + ".count",
+						QueryExpression: "sub." + sub.Token + ".count",
+						Component:       compType,
+					},
+				)
+			}
+			for _, prop := range sub.Properties {
+				pk := sub.Token + "|" + prop.IANAToken
+				if seenSubProp[pk] {
+					continue
+				}
+				seenSubProp[pk] = true
+				fields = append(fields, pimtrace.FieldDescriptor{
+					Name:            prop.IANAToken,
+					QueryExpression: "sub." + sub.Token + "[0].p." + prop.IANAToken,
+					Component:       compType + "/" + sub.Token,
+				})
+				if prop.IANAToken == "TRIGGER" {
+					fields = append(fields, pimtrace.FieldDescriptor{
+						Name:            "TRIGGER.type",
+						QueryExpression: "sub." + sub.Token + "[0].p.TRIGGER.type",
+						Component:       compType + "/" + sub.Token,
+					})
+				}
 			}
 		}
 	}
@@ -203,6 +244,15 @@ func (s *ICalWithSource) Get(key string) (pimtrace.Value, error) {
 			return nil, fmt.Errorf("iCal get %w, %s", ErrKeyNotFound, key)
 		}
 		return pimtrace.SimpleStringValue(s.ComponentType()), nil
+	case "sub", "subcomponents":
+		coll := &SubComponentCollection{Parent: s, Entries: s.SubComponents()}
+		if len(ks) == 1 {
+			return coll, nil
+		}
+		if strings.Contains(ks[1], "[") {
+			return nil, fmt.Errorf("iCal get %w, %s", ErrKeyNotFound, key)
+		}
+		return coll.Get(ks[1])
 	case "sz", "sized":
 		if s.ComponentBase == nil {
 			return pimtrace.SimpleIntegerValue(0), nil
