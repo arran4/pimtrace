@@ -123,7 +123,7 @@ func Run(c *Config) int {
 		iops = append(iops, "progressor")
 	}
 	if *strictFlag {
-		iops = append(iops, "strict")
+		iops = append(iops, dataformats.StrictMode(true))
 	}
 
 	var hasPartialResult bool
@@ -144,6 +144,9 @@ func Run(c *Config) int {
 		if err := dataformats.DescribeAndPrint(data, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
 			return 1
+		}
+		if hasPartialResult && *failOnPartial {
+			return 3
 		}
 		return 0
 	}

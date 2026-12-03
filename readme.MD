@@ -71,18 +71,19 @@ PIMTrace tools follow a consistent contract for exit codes and standard streams:
 
 ### Exit Codes
 *   **`0` (Success):** The query executed successfully. Explicit help (`-help`) or version (`-version`) requests also exit with `0`.
-*   **`1` (Runtime Error):** An error occurred while reading input, parsing data, executing the query, or writing output.
+*   **`1` (Runtime Error):** An error occurred while reading input, parsing data, executing the query, or writing output (including the first unreadable record under `-strict`).
 *   **`2` (Usage Error):** Invalid flags, missing required arguments (like the query itself), or invalid query syntax.
+*   **`3` (Partial Result with `-fail-on-partial`):** Valid records were recovered and emitted in best-effort mode (or `-describe` completed), but one or more unreadable records were skipped.
 
 ### Streams
 *   **`stdout` (Standard Output):** Reserved exclusively for the actual query results, or explicit help/version output. This ensures that the output is safe to pipe to other tools or redirect to files.
 *   **`stderr` (Standard Error):** Used for all diagnostic messages, progress indicators, warnings, and error messages.
 
 ### Strict vs Best-Effort Parsing
-By default, tools like `mailtrace` will use a **best-effort** parsing approach when reading data formats (e.g. mbox files or tar archives). If an individual record within a file is malformed or unreadable, it will be skipped, a warning will be emitted to `stderr`, and parsing will continue with the rest of the valid data.
+By default, tools like `mailtrace` will use a **best-effort** parsing approach when reading data formats (e.g. mbox files or tar archives). If an individual record within a file is malformed or unreadable, it will be skipped, a warning with source, record ordinal, and underlying error context will be emitted to `stderr`, and parsing will continue with the rest of the valid data.
 
-*   **`-strict`**: Passing this flag will cause the parser to immediately fail on the first unreadable record and exit with an error code (1).
-*   **`-fail-on-partial`**: Use this flag to retain the best-effort behavior (collecting all valid records) but enforce a machine-detectable exit code. The tool will exit with `3` if any records were skipped due to parsing errors.
+*   **`-strict`**: Passing this flag will cause the parser to immediately fail on the first unreadable record and exit with an error code (`1`).
+*   **`-fail-on-partial`**: Use this flag to retain the best-effort behavior (collecting and outputting all valid records, or running `-describe`) while enforcing a machine-detectable exit code. The tool will exit with `3` if any records were skipped due to parsing errors. Hard I/O, decompression, and archive corruption errors remain fatal (`1`).
 
 
 ### Discovering Fields with "-describe"

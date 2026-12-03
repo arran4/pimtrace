@@ -3,86 +3,145 @@ package dataformats
 import (
 	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"errors"
 	"io"
 	"pimtrace"
+	"pimtrace/fsys/fsystest"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
-func TestReadTarStream_StrictAndBestEffort(t *testing.T) {
-	// Create a tar archive with one valid mock entry and one "invalid" entry
+func buildTestTar(t *testing.T, gzipped bool, files map[string]string) []byte {
+	t.Helper()
 	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-
-	// Valid entry
-	hdr1 := &tar.Header{
-		Name: "valid.txt",
-		Mode: 0600,
-		Size: int64(len("valid content")),
+	var w io.Writer = &buf
+	var gw *gzip.Writer
+	if gzipped {
+		gw = gzip.NewWriter(&buf)
+		w = gw
 	}
-	_ = tw.WriteHeader(hdr1)
-	_, _ = tw.Write([]byte("valid content"))
-
-	// Invalid entry
-	hdr2 := &tar.Header{
-		Name: "invalid.txt",
-		Mode: 0600,
-		Size: int64(len("invalid content")),
+	tw := tar.NewWriter(w)
+	for name, content := range files {
+		hdr := &tar.Header{
+			Name: name,
+			Mode: 0600,
+			Size: int64(len(content)),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("WriteHeader(%s): %v", name, err)
+		}
+		if _, err := tw.Write([]byte(content)); err != nil {
+			t.Fatalf("Write(%s): %v", name, err)
+		}
 	}
-	_ = tw.WriteHeader(hdr2)
-	_, _ = tw.Write([]byte("invalid content"))
-
-	// Valid entry 2
-	hdr3 := &tar.Header{
-		Name: "valid2.txt",
-		Mode: 0600,
-		Size: int64(len("valid content 2")),
+	if err := tw.Close(); err != nil {
+		t.Fatalf("tar Close: %v", err)
 	}
-	_ = tw.WriteHeader(hdr3)
-	_, _ = tw.Write([]byte("valid content 2"))
-	_ = tw.Close()
+	if gw != nil {
+		if err := gw.Close(); err != nil {
+			t.Fatalf("gzip Close: %v", err)
+		}
+	}
+	return buf.Bytes()
+}
+
+func TestReadTarStream_StrictAndBestEffort(t *testing.T) {
+	tarBytes := buildTestTar(t, false, map[string]string{
+		"01-valid.txt":   "valid content",
+		"02-invalid.txt": "invalid content",
+		"03-bad2.txt":    "second invalid",
+		"04-valid2.txt":  "valid content 2",
+	})
+	errMember1 := errors.New("bad mime in 02")
+	errMember2 := errors.New("bad mime in 03")
 
 	mockNext := func(f io.Reader, fType string, fName string, ops ...any) ([]string, error) {
-		strict := false
-		for _, op := range ops {
-			if s, ok := op.(string); ok && s == "strict" {
-				strict = true
+		if IsStrict(ops) {
+			if strings.Contains(fName, "invalid") || strings.Contains(fName, "bad2") {
+				return nil, errors.New("strict error parsing " + fName)
 			}
 		}
-
-		if strings.Contains(fName, "invalid") {
-			if strict {
-				return nil, errors.New("strict error parsing invalid.txt")
+		switch fName {
+		case "02-invalid.txt":
+			return nil, &pimtrace.PartialResultError{
+				Skipped: 1,
+				Message: "skipped in " + fName,
+				Records: []pimtrace.SkippedRecord{{Source: fName, Ordinal: 2, Err: errMember1}},
 			}
-			return nil, &pimtrace.PartialResultError{Skipped: 1, Message: "best-effort skipping invalid.txt"}
+		case "03-bad2.txt":
+			return nil, &pimtrace.PartialResultError{
+				Skipped: 1,
+				Message: "skipped in " + fName,
+				Records: []pimtrace.SkippedRecord{{Source: fName, Ordinal: 5, Err: errMember2}},
+			}
+		default:
+			return []string{"parsed " + fName}, nil
 		}
-		return []string{"parsed " + fName}, nil
 	}
 
-	t.Run("best-effort (default)", func(t *testing.T) {
-		r := bytes.NewReader(buf.Bytes())
-		res, err := ReadTarStream(r, "mock", "test.tar", mockNext, []string{"*"})
+	t.Run("best-effort aggregates multiple malformed members and causes", func(t *testing.T) {
+		r := bytes.NewReader(tarBytes)
+		res, err := ReadTarStream(r, "mock", "bundle.tar", mockNext, []string{"*"})
 		var partial *pimtrace.PartialResultError
-		if err != nil && !errors.As(err, &partial) {
-			t.Fatalf("expected PartialResultError or no error in best-effort mode, got %v", err)
+		if !errors.As(err, &partial) {
+			t.Fatalf("expected PartialResultError, got %v", err)
 		}
-		if len(res) != 2 || res[0] != "parsed valid.txt" || res[1] != "parsed valid2.txt" {
-			t.Errorf("expected 2 valid items, got %v", res)
+		if len(res) != 2 {
+			t.Fatalf("expected 2 valid items, got %v", res)
 		}
-		if partial == nil || partial.Skipped != 1 {
-			t.Errorf("expected 1 skipped item in partial result, got %v", partial)
+		if partial.Skipped != 2 {
+			t.Errorf("expected Skipped=2, got %d", partial.Skipped)
+		}
+		if !errors.Is(err, errMember1) || !errors.Is(err, errMember2) {
+			t.Errorf("expected both underlying errors preserved via errors.Is, got: %v", err)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "02-invalid.txt") || !strings.Contains(msg, "03-bad2.txt") {
+			t.Errorf("expected error string to retain all member contexts, got: %s", msg)
 		}
 	})
 
-	t.Run("strict mode", func(t *testing.T) {
-		r := bytes.NewReader(buf.Bytes())
-		_, err := ReadTarStream(r, "mock", "test.tar", mockNext, []string{"*"}, "strict")
-		if err == nil {
-			t.Fatalf("expected error in strict mode, got none")
+	t.Run("strict mode propagates through ReadTarFile without reapplying gzip", func(t *testing.T) {
+		gzBytes := buildTestTar(t, true, map[string]string{
+			"01-valid.txt":   "valid content",
+			"02-invalid.txt": "invalid content",
+		})
+		mockFS := fsystest.MapFSAdapter{
+			MapFS: fstest.MapFS{
+				"bundle.tar.gz": &fstest.MapFile{Data: gzBytes},
+			},
 		}
-		if !strings.Contains(err.Error(), "strict error parsing invalid.txt") {
-			t.Errorf("expected error to mention parsing invalid.txt, got: %v", err)
+		var sawGzipTwice bool
+		checkNext := func(f io.Reader, fType string, fName string, ops ...any) ([]string, error) {
+			for _, op := range ops {
+				if _, ok := op.(ReaderStreamMapper); ok {
+					sawGzipTwice = true
+				}
+			}
+			return mockNext(f, fType, fName, ops...)
+		}
+		_, err := ReadTarFile("mock", "bundle.tar.gz", checkNext, []string{"*"}, mockFS, Gzip, StrictMode(true))
+		if err == nil {
+			t.Fatalf("expected strict error from ReadTarFile, got nil")
+		}
+		if sawGzipTwice {
+			t.Errorf("ReaderStreamMapper was erroneously passed down to archive member reader")
+		}
+		if !strings.Contains(err.Error(), "strict error parsing 02-invalid.txt") {
+			t.Errorf("unexpected strict error: %v", err)
+		}
+	})
+
+	t.Run("corrupt tar returns hard error not PartialResultError", func(t *testing.T) {
+		_, err := ReadTarStream(strings.NewReader("not-a-valid-tar-header"), "mock", "corrupt.tar", mockNext, []string{"*"})
+		if err == nil {
+			t.Fatalf("expected error for corrupt tar")
+		}
+		var partial *pimtrace.PartialResultError
+		if errors.As(err, &partial) {
+			t.Fatalf("corrupt tar must not be downgraded to PartialResultError: %v", err)
 		}
 	})
 }

@@ -13,6 +13,8 @@ import (
 	"pimtrace/dataformats"
 )
 
+var ErrMissingRootHeader = errors.New("message missing root header")
+
 func ReadMBoxStream(f io.Reader, fType string, fName string, ops ...any) (res []*MailWithSource, err error) {
 	ff, closers, err := dataformats.ReaderStreamMapperOptionProcessor(f, ops)
 	defer func() {
@@ -30,39 +32,68 @@ func ReadMBoxStream(f io.Reader, fType string, fName string, ops ...any) (res []
 	if err != nil {
 		return nil, err
 	}
-	strict := false
-	for _, op := range ops {
-		if s, ok := op.(string); ok && s == "strict" {
-			strict = true
-			break
-		}
-	}
+	strict := dataformats.IsStrict(ops)
 
 	mbr := mbox.NewReader(ff)
 	var ms []*MailWithSource
-	skipped := 0
+	var skippedRecords []pimtrace.SkippedRecord
+	ordinal := 0
 	for {
 		mr, nextErr := mbr.NextMessage()
 		if nextErr != nil && !errors.Is(nextErr, io.EOF) {
-			return nil, fmt.Errorf("reading message %d from Mbox %s: %w", len(ms)+skipped+1, fName, nextErr)
+			return nil, fmt.Errorf("reading message %d from Mbox %s: %w", ordinal+1, fName, nextErr)
 		}
 		if mr == nil {
-			if skipped > 0 {
-				return ms, &pimtrace.PartialResultError{Skipped: skipped, Message: fmt.Sprintf("best-effort: skipped unparseable messages in %s", fName)}
+			if len(skippedRecords) > 0 {
+				return ms, &pimtrace.PartialResultError{
+					Skipped: len(skippedRecords),
+					Message: fmt.Sprintf("best-effort: skipped unreadable messages in %s", fName),
+					Records: skippedRecords,
+				}
 			}
 			return ms, nil
 		}
+		ordinal++
 		mrms, readErr := ReadMailStream(mr, fType, fName)
 		if readErr != nil {
-			errToLog := fmt.Errorf("parsing message %d from Mbox %s: %w", len(ms)+skipped+1, fName, readErr)
+			wrapped := fmt.Errorf("parsing message %d from Mbox %s: %w", ordinal, fName, readErr)
 			if strict {
-				return nil, errToLog
+				return nil, wrapped
 			}
-			log.Printf("best-effort diagnostic: %v", errToLog)
-			skipped++
+			skippedRecords = append(skippedRecords, pimtrace.SkippedRecord{
+				Source:  fName,
+				Ordinal: ordinal,
+				Err:     readErr,
+			})
 			continue
 		}
-		ms = append(ms, mrms...)
+		if len(mrms) == 0 {
+			wrapped := fmt.Errorf("parsing message %d from Mbox %s: %w", ordinal, fName, ErrMissingRootHeader)
+			if strict {
+				return nil, wrapped
+			}
+			skippedRecords = append(skippedRecords, pimtrace.SkippedRecord{
+				Source:  fName,
+				Ordinal: ordinal,
+				Err:     ErrMissingRootHeader,
+			})
+			continue
+		}
+		for _, m := range mrms {
+			if m == nil {
+				nilErr := errors.New("nil mail record produced")
+				if strict {
+					return nil, fmt.Errorf("parsing message %d from Mbox %s: %w", ordinal, fName, nilErr)
+				}
+				skippedRecords = append(skippedRecords, pimtrace.SkippedRecord{
+					Source:  fName,
+					Ordinal: ordinal,
+					Err:     nilErr,
+				})
+				continue
+			}
+			ms = append(ms, m)
+		}
 	}
 }
 
@@ -87,7 +118,7 @@ func ReadMailStream(f io.Reader, fType string, fName string, ops ...any) (res []
 	if err != nil {
 		return nil, fmt.Errorf("reading message: %w", err)
 	}
-	if msg == nil || msg.Root.Header == nil {
+	if msg == nil || msg.Root == nil || len(msg.Root.Header) == 0 {
 		return nil, nil
 	}
 	mws := &MailWithSource{

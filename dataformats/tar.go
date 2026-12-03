@@ -21,7 +21,7 @@ func ReadTarFile[T any](fType string, fName string, next Next[T], globs []string
 	}
 	f, err := fs.OpenFile(fName, os.O_RDONLY, 0644)
 	if err != nil {
-		return nil, fmt.Errorf("reading Mbox %s: %w", fName, err)
+		return nil, fmt.Errorf("reading %s %s: %w", fType, fName, err)
 	}
 	defer func() {
 		if cerr := f.Close(); cerr != nil {
@@ -48,7 +48,7 @@ func ReadTarFile[T any](fType string, fName string, next Next[T], globs []string
 	if err != nil {
 		return nil, err
 	}
-	return ReadTarStream(ff, fType, fName, next, globs, ops...)
+	return ReadTarStream(ff, fType, fName, next, globs, FilterSemanticOptions(ops)...)
 }
 
 func ReadTarStream[T any](f io.Reader, fType string, fName string, next Next[T], globs []string, ops ...any) (res []T, err error) {
@@ -68,16 +68,18 @@ func ReadTarStream[T any](f io.Reader, fType string, fName string, next Next[T],
 	if err != nil {
 		return nil, err
 	}
+	semanticOps := FilterSemanticOptions(ops)
 	t := tar.NewReader(ff)
 	var ta []T
-	var partialErrors []*pimtrace.PartialResultError
+	var allRecords []pimtrace.SkippedRecord
+	totalSkipped := 0
 	for {
 		ht, err := t.Next()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("tar: %w", err)
+			return nil, fmt.Errorf("tar %s: %w", fName, err)
 		}
 		_, fFilename := filepath.Split(ht.Name)
 		m := false
@@ -91,28 +93,49 @@ func ReadTarStream[T any](f io.Reader, fType string, fName string, next Next[T],
 		if !m {
 			continue
 		}
-		taa, err := next(t, fType, ht.Name, ops...)
+		taa, err := next(t, fType, ht.Name, semanticOps...)
 		if err != nil && !errors.Is(err, io.EOF) {
 			var partial *pimtrace.PartialResultError
 			if errors.As(err, &partial) {
-				partialErrors = append(partialErrors, partial)
 				ta = append(ta, taa...)
+				if partial.Skipped > 0 {
+					totalSkipped += partial.Skipped
+				} else {
+					totalSkipped += len(partial.Records)
+				}
+				if len(partial.Records) > 0 {
+					for _, rec := range partial.Records {
+						if rec.Source == "" {
+							rec.Source = fName
+						} else if fName != "" && rec.Source != fName {
+							if rec.Member == "" {
+								rec.Member = rec.Source
+							}
+							rec.Source = fName
+						}
+						if rec.Member == "" {
+							rec.Member = ht.Name
+						}
+						allRecords = append(allRecords, rec)
+					}
+				} else {
+					allRecords = append(allRecords, pimtrace.SkippedRecord{
+						Source: fName,
+						Member: ht.Name,
+						Err:    partial,
+					})
+				}
 				continue
 			}
-			return nil, fmt.Errorf("tar: %w", err)
+			return nil, fmt.Errorf("tar %s (%s): %w", fName, ht.Name, err)
 		}
 		ta = append(ta, taa...)
 	}
-	if len(partialErrors) > 0 {
-		totalSkipped := 0
-		var messages []string
-		for _, pe := range partialErrors {
-			totalSkipped += pe.Skipped
-			messages = append(messages, pe.Message)
-		}
+	if totalSkipped > 0 || len(allRecords) > 0 {
 		return ta, &pimtrace.PartialResultError{
 			Skipped: totalSkipped,
-			Message: fmt.Sprintf("best-effort: skipping errors in %s (e.g. %s)", fName, messages[0]),
+			Message: fmt.Sprintf("best-effort: skipped unreadable records in archive %s", fName),
+			Records: allRecords,
 		}
 	}
 	return ta, nil
