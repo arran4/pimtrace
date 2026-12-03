@@ -118,6 +118,10 @@ Use parentheses `(` and `)` to override default precedence: `( A or B ) and C`.
 ## Format Contracts & Limitations
 
 ### Input/Output Formats
+PIMTrace separates **parsing/transforming** from **formatting**:
+*   Operations such as `into table`, `into summary`, and `into mbox` declare the logical output shape and preferred output format (`table` or `mbox`).
+*   Row-preserving operations (`filter`, `sort`, `limit`) inherit the active input/upstream preference regardless of result count.
+*   When `-output-type` is omitted on the CLI, PIMTrace selects the operation's preferred format (or the input's native format for row-preserving queries), falling back to `list` with a `stderr` notice if unsupported by the final result type. Explicit `-output-type` always overrides negotiation without fallback.
 *   **Default Behavior:** If `-input-type` or `-output-type` are omitted, the tools default to `list` mode, printing available formats and exiting.
 *   **Explicit Typing Required:** You must explicitly provide values (e.g., `csv`, `mbox`, `table`, `plot.bar`) to actually parse input or format data.
 

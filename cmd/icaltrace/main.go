@@ -26,6 +26,15 @@ func inferICalInputType(inputFile string) (string, error) {
 	}, icalSupportedInputTypes)
 }
 
+func icalNativeOutputPreference(inputType string) string {
+	switch inputType {
+	case "ical":
+		return "ical"
+	default:
+		return "list"
+	}
+}
+
 func main() {
 	os.Exit(shared.Run(&shared.Config{
 		Stdout:         os.Stdout,
@@ -41,8 +50,10 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
-		InferInputType:      inferICalInputType,
-		SupportedInputTypes: icalSupportedInputTypes,
+		InferInputType:         inferICalInputType,
+		SupportedInputTypes:    icalSupportedInputTypes,
+		NativeOutputPreference: icalNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
 	}))
 }
 

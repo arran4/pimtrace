@@ -25,12 +25,14 @@ type Config struct {
 
 	Name string
 
-	PrintQueryHelp      func(w io.Writer, parser string)
-	PrintVersion        func(w io.Writer)
-	InputHandler        func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
-	OutputHandler       func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
-	InferInputType      func(inputFile string) (string, error)
-	SupportedInputTypes []string
+	PrintQueryHelp         func(w io.Writer, parser string)
+	PrintVersion           func(w io.Writer)
+	InputHandler           func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
+	OutputHandler          func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
+	InferInputType         func(inputFile string) (string, error)
+	SupportedInputTypes    []string
+	NativeOutputPreference func(inputType string) string
+	SupportsOutputType     func(data pimtrace.Data, outputType string) bool
 
 	Progressor bool
 }
@@ -52,7 +54,7 @@ func Run(c *Config) int {
 	var (
 		inputType    = f.String("input-type", "list", "The input type (inferred from known file extensions; required for stdin)")
 		inputFile    = f.String("input", "-", "Input file or - for stdin")
-		outputType   = f.String("output-type", "list", "The output type")
+		outputType   = f.String("output-type", "list", "The output type (negotiated from input and query when omitted; falls back to list)")
 		outputFile   = f.String("output", "-", "Output file or - for stdout")
 		parser       = f.String("parser", "basic", "Select the query parser (defaults to `basic`, currently the only supported parser)")
 		versionFlag  = f.Bool("version", false, "Prints the version")
@@ -188,8 +190,19 @@ func Run(c *Config) int {
 		}
 	}
 
+	resolvedOutputType := ResolveOutputType(
+		explicit["output-type"],
+		*outputType,
+		resolvedInputType,
+		ops,
+		data,
+		c.NativeOutputPreference,
+		c.SupportsOutputType,
+		c.Stderr,
+	)
+
 	if c.OutputHandler != nil {
-		if err := c.OutputHandler(data, *outputType, *outputFile, c.Stdout); err != nil {
+		if err := c.OutputHandler(data, resolvedOutputType, *outputFile, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Write Error: %s\n", err)
 			return 1
 		}
