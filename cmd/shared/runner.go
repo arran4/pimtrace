@@ -29,7 +29,8 @@ type Config struct {
 	InputHandler   func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
 	OutputHandler  func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
 
-	Progressor bool
+	Progressor     bool
+	IncludeGeneric bool
 }
 
 func Run(c *Config) int {
@@ -54,12 +55,16 @@ func Run(c *Config) int {
 		parser       = f.String("parser", "", "Select the query parser (currently only `basic` is supported)")
 		versionFlag  = f.Bool("version", false, "Prints the version")
 		helpFlag     = f.Bool("help", false, "Prints help")
-		describeFlag = f.Bool("describe", false, "Discovers and describes the available schema/fields")
-		progress     *bool
+		describeFlag   = f.Bool("describe", false, "Discovers and describes the available schema/fields")
+		progress       *bool
+		includeGeneric *bool
 	)
 
 	if c.Progressor {
 		progress = f.Bool("progress", false, "Report progress")
+	}
+	if c.IncludeGeneric {
+		includeGeneric = f.Bool("include-generic", false, "Include non-standard/extension components (e.g. X-*) in query results")
 	}
 
 	printUsage := func(w io.Writer) {
@@ -115,9 +120,14 @@ func Run(c *Config) int {
 
 	var iops []any
 	iops = append(iops, struct{ io.Reader }{c.Stdin}) // Ensure stdin injected
+	diag := &pimtrace.DiagnosticCollector{}
+	iops = append(iops, diag)
 
 	if c.Progressor && progress != nil && *progress {
 		iops = append(iops, "progressor")
+	}
+	if c.IncludeGeneric && includeGeneric != nil && *includeGeneric {
+		iops = append(iops, pimtrace.IncludeGenericComponents(true))
 	}
 
 	data, err := c.InputHandler(*inputType, *inputFile, iops...)
@@ -126,8 +136,16 @@ func Run(c *Config) int {
 		return 1
 	}
 
+	for _, notice := range diag.Notices {
+		_, _ = fmt.Fprintf(c.Stderr, "Notice: %s\n", notice)
+	}
+
 	if *describeFlag {
 		if err := dataformats.DescribeAndPrint(data, c.Stdout); err != nil {
+			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
+			return 1
+		}
+		if err := dataformats.PrintDiscoveredComponents(diag.DiscoveredComponents, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
 			return 1
 		}

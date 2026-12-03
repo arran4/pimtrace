@@ -53,6 +53,10 @@ func FilterIdentify(s string) (any, error) {
 		return ast.EntryExpression(s), nil
 	case "c", "column":
 		return ast.EntryExpression(s), nil
+	case "component", "type":
+		if len(ss) == 1 {
+			return ast.EntryExpression(s), nil
+		}
 	case "f", "func":
 		v, _, err := ParseFunctionExpression([]string{s})
 		return v, err
@@ -86,6 +90,10 @@ func IntoIdentify(args []string) (any, []string, error) {
 		return ast.EntryExpression(args[0]), args[1:], nil
 	case "c", "column":
 		return ast.EntryExpression(args[0]), args[1:], nil
+	case "component", "type":
+		if len(ss) == 1 {
+			return ast.EntryExpression(args[0]), args[1:], nil
+		}
 	case "f", "func":
 		return ParseFunctionExpression(args)
 	case "":
@@ -108,6 +116,10 @@ func FunctionParameterExpressionIdentify(args []string) (any, []string, error) {
 		return ast.EntryExpression(args[0]), args[1:], nil
 	case "c", "column":
 		return ast.EntryExpression(args[0]), args[1:], nil
+	case "component", "type":
+		if len(ss) == 1 {
+			return ast.EntryExpression(args[0]), args[1:], nil
+		}
 	case "f", "func":
 		return ParseFunctionExpression(args)
 	case "":

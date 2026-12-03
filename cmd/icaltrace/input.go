@@ -26,7 +26,14 @@ func InputHandler(inputType string, inputFile string, ops ...any) (pimtrace.Data
 	case "ical":
 		switch inputFile {
 		case "-":
-			nm, err := icaldata.ReadICalStream(r, inputType, inputFile)
+			var passOps []any
+			for _, op := range ops {
+				switch op.(type) {
+				case pimtrace.IncludeGenericComponents, pimtrace.StrictGenericComponents, *pimtrace.DiagnosticCollector:
+					passOps = append(passOps, op)
+				}
+			}
+			nm, err := icaldata.ReadICalStream(r, inputType, inputFile, passOps...)
 			if err != nil {
 				return nil, err
 			}

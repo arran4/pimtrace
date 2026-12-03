@@ -133,6 +133,13 @@ icaltrace -input testdata/calendar.ics -input-type ical -parser basic -output-ty
   into table c.date-DTSTART c.sum-duration
 ```
 
+Inspect non-standard/extension iCalendar components (such as `X-*` blocks, omitted from default rows with a stderr notice and discoverable via `-describe`):
+```bash
+icaltrace -input calendar.ics -input-type ical -include-generic -parser basic -output-type table \
+  filter component contains .X- \
+  into table component p.SUMMARY
+```
+
 ---
 
 ## Pipelines (stdin/stdout)

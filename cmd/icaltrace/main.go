@@ -32,6 +32,7 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
+		IncludeGeneric: true,
 	}))
 }
 

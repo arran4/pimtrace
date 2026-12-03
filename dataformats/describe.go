@@ -140,3 +140,33 @@ func DescribeAndPrint(data pimtrace.Data, w io.Writer) error {
 
 	return tw.Flush()
 }
+
+// PrintDiscoveredComponents prints valid non-default/extension components that were
+// observed during input parsing (e.g., X-* iCalendar components omitted by default).
+func PrintDiscoveredComponents(components []pimtrace.DiscoveredComponent, w io.Writer) error {
+	if len(components) == 0 {
+		return nil
+	}
+	sorted := make([]pimtrace.DiscoveredComponent, len(components))
+	copy(sorted, components)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Source == sorted[j].Source {
+			return sorted[i].Token < sorted[j].Token
+		}
+		return sorted[i].Source < sorted[j].Source
+	})
+
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w, "Non-default / Extension Components (omitted from default rows; pass -include-generic to query):")
+	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "Source\tComponent\tCount\tProperties")
+	_, _ = fmt.Fprintln(tw, "------\t---------\t-----\t----------")
+	for _, c := range sorted {
+		props := "-"
+		if len(c.Properties) > 0 {
+			props = strings.Join(c.Properties, ", ")
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", c.Source, c.Token, c.Count, props)
+	}
+	return tw.Flush()
+}

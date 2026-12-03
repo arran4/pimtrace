@@ -28,40 +28,56 @@ func (s *ICalWithSource) Self() *ICalWithSource {
 	return s
 }
 
+// ComponentType returns the iCalendar component token for this entry
+// (e.g., VEVENT, VTODO, or an extension token such as X-CUSTOM).
+func (s *ICalWithSource) ComponentType() string {
+	if s.Component == nil {
+		return "UNKNOWN"
+	}
+	switch c := s.Component.(type) {
+	case *ics.VEvent:
+		return "VEVENT"
+	case *ics.VTodo:
+		return "VTODO"
+	case *ics.VJournal:
+		return "VJOURNAL"
+	case *ics.VBusy:
+		return "VBUSY"
+	case *ics.VTimezone:
+		return "VTIMEZONE"
+	case *ics.VAlarm:
+		return "VALARM"
+	case *ics.GeneralComponent:
+		if c.Token != "" {
+			return c.Token
+		}
+		return "UNKNOWN"
+	default:
+		return fmt.Sprintf("%T", s.Component)
+	}
+}
+
 func (s *ICalWithSource) SchemaFields() []pimtrace.FieldDescriptor {
 	var fields []pimtrace.FieldDescriptor
 	seen := make(map[string]bool)
 
-	var compType string
-	if s.Component != nil {
-		switch s.Component.(type) {
-		case *ics.VEvent:
-			compType = "VEVENT"
-		case *ics.VTodo:
-			compType = "VTODO"
-		case *ics.VJournal:
-			compType = "VJOURNAL"
-		case *ics.VBusy:
-			compType = "VBUSY"
-		case *ics.VTimezone:
-			compType = "VTIMEZONE"
-		case *ics.VAlarm:
-			compType = "VALARM"
-		default:
-			compType = fmt.Sprintf("%T", s.Component)
-		}
-	} else {
-		compType = "UNKNOWN"
-	}
+	compType := s.ComponentType()
+	fields = append(fields, pimtrace.FieldDescriptor{
+		Name:            "component",
+		QueryExpression: "component",
+		Component:       compType,
+	})
 
-	for _, prop := range s.ComponentBase.Properties {
-		if !seen[prop.IANAToken] {
-			seen[prop.IANAToken] = true
-			fields = append(fields, pimtrace.FieldDescriptor{
-				Name:            prop.IANAToken,
-				QueryExpression: "p." + prop.IANAToken,
-				Component:       compType,
-			})
+	if s.ComponentBase != nil {
+		for _, prop := range s.ComponentBase.Properties {
+			if !seen[prop.IANAToken] {
+				seen[prop.IANAToken] = true
+				fields = append(fields, pimtrace.FieldDescriptor{
+					Name:            prop.IANAToken,
+					QueryExpression: "p." + prop.IANAToken,
+					Component:       compType,
+				})
+			}
 		}
 	}
 	return fields
@@ -182,6 +198,11 @@ func (s *ICalWithSource) getPropertyValues(prop string) (pimtrace.Value, error) 
 func (s *ICalWithSource) Get(key string) (pimtrace.Value, error) {
 	ks := strings.SplitN(key, ".", 2)
 	switch ks[0] {
+	case "component", "type":
+		if len(ks) > 1 && ks[1] != "" {
+			return nil, fmt.Errorf("iCal get %w, %s", ErrKeyNotFound, key)
+		}
+		return pimtrace.SimpleStringValue(s.ComponentType()), nil
 	case "sz", "sized":
 		if s.ComponentBase == nil {
 			return pimtrace.SimpleIntegerValue(0), nil
