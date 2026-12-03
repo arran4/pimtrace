@@ -33,12 +33,16 @@ func (s *Row) Get(key string) (pimtrace.Value, error) {
 	case "sz", "sized":
 		return pimtrace.SimpleIntegerValue(len(s.Row)), nil
 	case "h", "header", "c", "column":
+		if len(ks) < 2 {
+			return nil, fmt.Errorf("table row %w: %s", ErrKeyNotFound, key)
+		}
 		ks = ks[1:]
 		fallthrough
 	default:
-		n, ok := s.Headers[ks[0]]
-		if ok && len(ks) > 0 {
-			return s.Row[n], nil
+		if len(ks) > 0 {
+			if n, ok := s.Headers[ks[0]]; ok {
+				return s.Row[n], nil
+			}
 		}
 		return nil, fmt.Errorf("table row %w: %s", ErrKeyNotFound, key)
 	}
