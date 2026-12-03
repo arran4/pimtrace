@@ -357,6 +357,7 @@ const (
 	Array
 	Nil
 	Float
+	Decimal
 )
 
 func (t Type) String() string {
@@ -369,6 +370,8 @@ func (t Type) String() string {
 		return "Float"
 	case Array:
 		return "Array"
+	case Decimal:
+		return "Decimal"
 	}
 	return "unknown"
 }
