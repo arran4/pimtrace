@@ -26,3 +26,8 @@ type TableOutputCapable interface {
 	WriteTableFile(fName string) error
 	WriteTableStream(f io.Writer, fName string) error
 }
+
+type TSVOutputCapable interface {
+	WriteTSVFile(fName string) error
+	WriteTSVStream(f io.Writer, fName string) error
+}
