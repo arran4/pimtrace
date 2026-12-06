@@ -373,6 +373,10 @@ func (t *TableTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pim
 			return nil, fmt.Errorf("into table: %w", err)
 		}
 	}
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
 	headers := pimtrace.BuildUniqueHeaderMap(effectiveNames)
 	td := make([]*tabledata.Row, d.Len())
 	for i := 0; i < d.Len(); i++ {
@@ -387,9 +391,10 @@ func (t *TableTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pim
 			r[ci] = v
 		}
 		td[i] = &tabledata.Row{
-			Headers:     headers,
-			ColumnNames: effectiveNames,
-			Row:         r,
+			Headers:         headers,
+			ColumnNames:     effectiveNames,
+			CollisionPolicy: storedPolicy,
+			Row:             r,
 		}
 	}
 	return tabledata.Data(td), nil
@@ -534,6 +539,10 @@ func (g *GroupTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pim
 			return nil, fmt.Errorf("into summary: %w", err)
 		}
 	}
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
 	headers := pimtrace.BuildUniqueHeaderMap(effectiveNames)
 	td := make([]*groupdata.Row, 0)
 	pos := map[string]int{}
@@ -555,10 +564,11 @@ func (g *GroupTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pim
 			self := d.NewSelf()
 			self = self.SetEntry(self.Len(), e)
 			td = append(td, &groupdata.Row{
-				Headers:     headers,
-				ColumnNames: effectiveNames,
-				Row:         pimtrace.SimpleArrayValue(r),
-				Contents:    self,
+				Headers:         headers,
+				ColumnNames:     effectiveNames,
+				CollisionPolicy: storedPolicy,
+				Row:             pimtrace.SimpleArrayValue(r),
+				Contents:        self,
 			})
 		}
 	}

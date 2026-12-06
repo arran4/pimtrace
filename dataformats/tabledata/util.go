@@ -23,6 +23,10 @@ func ReadCSV(r io.Reader, fType string, fName string, ops ...any) ([]*Row, error
 		}
 	}
 
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
 	var colNames []string
 	var header map[string]int
 	var result []*Row
@@ -53,9 +57,10 @@ func ReadCSV(r io.Reader, fType string, fName string, ops ...any) ([]*Row, error
 			rv[i] = pimtrace.SimpleStringValue(e)
 		}
 		result = append(result, &Row{
-			Headers:     header,
-			ColumnNames: colNames,
-			Row:         rv,
+			Headers:         header,
+			ColumnNames:     colNames,
+			CollisionPolicy: storedPolicy,
+			Row:             rv,
 		})
 	}
 	return result, nil
