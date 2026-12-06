@@ -50,7 +50,7 @@ func ReadFile[T any](fType string, fName string, next Next[T], ops ...any) (res 
 	var passOps []any
 	for _, op := range ops {
 		switch op.(type) {
-		case pimtrace.IncludeGenericComponents, pimtrace.StrictGenericComponents, *pimtrace.DiagnosticCollector, pimtrace.CollisionPolicy:
+		case pimtrace.IncludeGenericComponents, pimtrace.StrictGenericComponents, *pimtrace.DiagnosticCollector, pimtrace.CollisionPolicy, pimtrace.SemanticStreamOption:
 			passOps = append(passOps, op)
 		}
 	}

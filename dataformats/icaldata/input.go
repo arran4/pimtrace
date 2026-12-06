@@ -13,6 +13,7 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 	var includeGeneric bool
 	var strictGeneric bool
 	var diag *pimtrace.DiagnosticCollector
+	var metaCollector *SourceMetadataCollector
 	for _, op := range ops {
 		switch o := op.(type) {
 		case pimtrace.IncludeGenericComponents:
@@ -21,6 +22,8 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 			strictGeneric = bool(o)
 		case *pimtrace.DiagnosticCollector:
 			diag = o
+		case *SourceMetadataCollector:
+			metaCollector = o
 		}
 	}
 
@@ -33,6 +36,9 @@ func ReadICalStream(f io.Reader, fType string, fName string, ops ...any) ([]*ICa
 	calMeta := &SourceCalendarMetadata{
 		SourceFile:         fName,
 		CalendarProperties: append([]ics.CalendarProperty(nil), cs.CalendarProperties...),
+	}
+	if metaCollector != nil {
+		metaCollector.Sources = append(metaCollector.Sources, calMeta)
 	}
 
 	type discoveredStat struct {

@@ -23,7 +23,7 @@ func Filter(d pimtrace.Data, expression *evaluator.Query, ctx *evaluator.Context
 			return nil, err
 		}
 		if o > 0 {
-			d.SetEntry(i, e)
+			d = d.SetEntry(i, e)
 		}
 		if !keep {
 			o++

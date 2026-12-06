@@ -126,7 +126,7 @@ func ReaderStreamMapperOptionProcessor(f io.Reader, ops []any) (io.Reader, []io.
 			// Injected stdin
 		case io.Writer:
 			// Injected stdout/stderr
-		case pimtrace.IncludeGenericComponents, pimtrace.StrictGenericComponents, *pimtrace.DiagnosticCollector, pimtrace.CollisionPolicy:
+		case pimtrace.IncludeGenericComponents, pimtrace.StrictGenericComponents, *pimtrace.DiagnosticCollector, pimtrace.CollisionPolicy, pimtrace.SemanticStreamOption:
 			// Semantic options handled by readers and runner
 		case string:
 			// "progressor" flag passing

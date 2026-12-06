@@ -12,6 +12,9 @@ import (
 var _ pimtrace.ICalFileOutputCapable = (*Data)(nil)
 var _ pimtrace.CSVOutputCapable = (*Data)(nil)
 var _ pimtrace.TableOutputCapable = (*Data)(nil)
+var _ pimtrace.ICalFileOutputCapable = (*CalendarData)(nil)
+var _ pimtrace.CSVOutputCapable = (*CalendarData)(nil)
+var _ pimtrace.TableOutputCapable = (*CalendarData)(nil)
 
 func (icd Data) WriteCSVFile(fName string) error {
 	return pimtrace.WriteFileWrapper("CSV", fName, icd.WriteCSVStream)
@@ -31,6 +34,39 @@ func (icd Data) WriteTableStream(f io.Writer, fName string) error {
 
 func (icd Data) WriteICalFile(fName string) error {
 	return pimtrace.WriteFileWrapper("ICalFile", fName, icd.WriteICalStream)
+}
+
+func (cd *CalendarData) WriteCSVFile(fName string) error {
+	return pimtrace.WriteFileWrapper("CSV", fName, cd.WriteCSVStream)
+}
+
+func (cd *CalendarData) WriteCSVStream(f io.Writer, _ string) error {
+	if cd == nil {
+		return tabledata.WriteCsv([]*ICalWithSource(nil), f)
+	}
+	return tabledata.WriteCsv(cd.Entries, f)
+}
+
+func (cd *CalendarData) WriteTableFile(fName string) error {
+	return pimtrace.WriteFileWrapper("Table", fName, cd.WriteTableStream)
+}
+
+func (cd *CalendarData) WriteTableStream(f io.Writer, _ string) error {
+	if cd == nil {
+		return tabledata.WriteTable([]*ICalWithSource(nil), f)
+	}
+	return tabledata.WriteTable(cd.Entries, f)
+}
+
+func (cd *CalendarData) WriteICalFile(fName string) error {
+	return pimtrace.WriteFileWrapper("ICalFile", fName, cd.WriteICalStream)
+}
+
+func (cd *CalendarData) WriteICalStream(f io.Writer, _ string) error {
+	if cd == nil {
+		return writeICalStream(nil, nil, f)
+	}
+	return writeICalStream(cd.Entries, cd.Sources, f)
 }
 
 func defaultCalendarProperties() []ics.CalendarProperty {
@@ -63,10 +99,20 @@ func timezoneID(tz *ics.VTimezone) string {
 func checkMetadataCompatibility(base, other *SourceCalendarMetadata) error {
 	bm := calendarPropMap(base.CalendarProperties)
 	om := calendarPropMap(other.CalendarProperties)
+	checked := make(map[string]bool)
 	for _, token := range []string{"METHOD", "VERSION", "CALSCALE", "PRODID", "X-WR-CALNAME"} {
+		checked[token] = true
 		bv, bok := bm[token]
 		ov, ook := om[token]
 		if bok != ook || bv != ov {
+			return fmt.Errorf("conflicting calendar %s metadata between %q (%q) and %q (%q)", token, base.SourceFile, bv, other.SourceFile, ov)
+		}
+	}
+	for token, bv := range bm {
+		if checked[token] {
+			continue
+		}
+		if ov, ook := om[token]; ook && bv != ov {
 			return fmt.Errorf("conflicting calendar %s metadata between %q (%q) and %q (%q)", token, base.SourceFile, bv, other.SourceFile, ov)
 		}
 	}
@@ -74,11 +120,21 @@ func checkMetadataCompatibility(base, other *SourceCalendarMetadata) error {
 }
 
 func (icd Data) WriteICalStream(f io.Writer, _ string) error {
+	return writeICalStream(icd, nil, f)
+}
+
+func writeICalStream(entries []*ICalWithSource, sources []*SourceCalendarMetadata, f io.Writer) error {
 	cal := &ics.Calendar{}
 
 	var metas []*SourceCalendarMetadata
 	seenMeta := make(map[*SourceCalendarMetadata]bool)
-	for _, m := range icd {
+	for _, meta := range sources {
+		if meta != nil && !seenMeta[meta] {
+			seenMeta[meta] = true
+			metas = append(metas, meta)
+		}
+	}
+	for _, m := range entries {
 		if m != nil && m.CalendarMeta != nil && !seenMeta[m.CalendarMeta] {
 			seenMeta[m.CalendarMeta] = true
 			metas = append(metas, m.CalendarMeta)
@@ -108,14 +164,17 @@ func (icd Data) WriteICalStream(f io.Writer, _ string) error {
 				continue
 			}
 			id := timezoneID(tz)
-			if len(metas) > 1 {
+			if id != "" {
 				serialized := (&ics.Calendar{Components: []ics.Component{tz}}).Serialize()
-				if existing, conflict := tzByID[id]; conflict && id != "" && existing != serialized {
-					return fmt.Errorf("write ical: conflicting VTIMEZONE definition for TZID %q across sources", id)
+				if existing, exists := tzByID[id]; exists {
+					if existing != serialized {
+						return fmt.Errorf("write ical: conflicting VTIMEZONE definition for TZID %q across sources", id)
+					}
+					// Identical VTIMEZONE definition already registered; emit once.
+					seenTZPtr[tz] = true
+					continue
 				}
-				if id != "" {
-					tzByID[id] = serialized
-				}
+				tzByID[id] = serialized
 			}
 			seenTZPtr[tz] = true
 			timezones = append(timezones, tz)
@@ -129,15 +188,15 @@ func (icd Data) WriteICalStream(f io.Writer, _ string) error {
 		}
 	}
 
-	selectedRows := make(map[ics.Component]bool, len(icd))
-	for _, m := range icd {
+	selectedRows := make(map[ics.Component]bool, len(entries))
+	for _, m := range entries {
 		if m != nil && m.Component != nil {
 			selectedRows[m.Component] = true
 		}
 	}
 
 	cal.Components = append(cal.Components, timezones...)
-	for _, m := range icd {
+	for _, m := range entries {
 		if m != nil && m.Component != nil {
 			cal.Components = append(cal.Components, m.Component)
 		}
