@@ -1,0 +1,26 @@
+Verify icaltrace -describe discovers VEVENT properties from a named .ics file.
+
+-- args.json --
+["-input", "${WORK}/calendar.ics", "-input-type", "ical", "-describe"]
+-- files/calendar.ics --
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//EN
+BEGIN:VEVENT
+UID:evt-1
+DTSTART:20240101T100000Z
+DTEND:20240101T110000Z
+SUMMARY:Daily Standup
+END:VEVENT
+END:VCALENDAR
+-- stdout.golden --
+Note: Values are sampled up to a maximum of 1000 records to infer types.
+
+Component   Name        Expression   Observed Types   Matches (Sampled)
+---------   ----        ----------   --------------   -----------------
+VEVENT      DTEND       p.DTEND      string           1/1
+VEVENT      DTSTART     p.DTSTART    string           1/1
+VEVENT      SUMMARY     p.SUMMARY    string           1/1
+VEVENT      UID         p.UID        string           1/1
+VEVENT      component   component    string           1/1
+-- stderr.golden --

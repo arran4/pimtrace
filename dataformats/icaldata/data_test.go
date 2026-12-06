@@ -285,20 +285,27 @@ END:VCALENDAR`
 		t.Errorf("ReadICalStream (VTODO) expected 1 event, got %d", len(todoSources))
 	}
 
-	// Test handling of an unsupported component type (e.g. unknown component)
-	// which returns a controlled error rather than panicking.
+	// Test handling of a valid unknown/extension component type:
+	// - default mode safely omits it from query rows without error (recording diagnostics)
+	// - StrictGenericComponents(true) returns a controlled error naming the token
 	unsupportedData := `BEGIN:VCALENDAR
 VERSION:2.0
 BEGIN:X-UNKNOWN
 UID:99999
 END:X-UNKNOWN
 END:VCALENDAR`
-	rUnknown := strings.NewReader(unsupportedData)
-	_, unknownErr := ReadICalStream(rUnknown, "ical", "unknown.ics")
-	if unknownErr == nil {
-		t.Errorf("ReadICalStream (unknown component) expected error, got nil")
-	} else if !strings.Contains(unknownErr.Error(), "unsupported component type") {
-		t.Errorf("ReadICalStream (unknown component) expected 'unsupported component type' error, got %v", unknownErr)
+	unknownSources, unknownErr := ReadICalStream(strings.NewReader(unsupportedData), "ical", "unknown.ics")
+	if unknownErr != nil {
+		t.Errorf("ReadICalStream (unknown component default) expected nil error, got %v", unknownErr)
+	}
+	if len(unknownSources) != 0 {
+		t.Errorf("ReadICalStream (unknown component default) expected 0 rows, got %d", len(unknownSources))
+	}
+	_, strictErr := ReadICalStream(strings.NewReader(unsupportedData), "ical", "unknown.ics", pimtrace.StrictGenericComponents(true))
+	if strictErr == nil {
+		t.Errorf("ReadICalStream (strict generic component) expected error, got nil")
+	} else if !strings.Contains(strictErr.Error(), "X-UNKNOWN") {
+		t.Errorf("ReadICalStream (strict generic component) expected X-UNKNOWN in error, got %v", strictErr)
 	}
 
 	// Test read error / invalid ical? golang-ical is fairly robust, but we can pass invalid data

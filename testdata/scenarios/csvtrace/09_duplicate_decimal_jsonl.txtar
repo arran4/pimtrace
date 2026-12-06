@@ -1,0 +1,11 @@
+Verify csvtrace combines duplicate-column positional selection, exact decimal f.sum, and JSONL output without IEEE-754 drift.
+
+-- args.json --
+["-input", "${WORK}/ledger.csv", "-output-type", "jsonl", "into", "summary", "c.Category", "calculate", "f.sum[c.#3]"]
+-- files/ledger.csv --
+Category,Amount,Amount
+Food,100,0.10
+Food,200,0.20
+-- stdout.golden --
+{"Category":"Food","sum---":0.3}
+-- stderr.golden --

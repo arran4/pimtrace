@@ -5,12 +5,9 @@ import (
 	"io"
 	"pimtrace"
 	"pimtrace/ast"
-	"reflect"
 	"sort"
 	"strings"
 	"text/tabwriter"
-
-	"github.com/arran4/lookup"
 )
 
 type FieldDescription struct {
@@ -78,42 +75,14 @@ func Describe(data pimtrace.Data, maxSample int) []FieldDescription {
 
 			desc := fieldMap[key]
 
-			// Evaluate expression via standard entry lookup to ensure accuracy
-			ep := ast.NewEntryPathor(entry)
-			valPathor := ep.Find(expr)
-
-			var rawVal interface{}
-			var resolveErr error
-
-			if _, ok := valPathor.(*lookup.Invalidor); ok {
-				resolveErr = fmt.Errorf("invalid path")
-			} else if valPathor != nil {
-				rawVal = valPathor.Raw()
-				if errRaw, isErr := rawVal.(error); isErr {
-					resolveErr = errRaw
-				}
-			} else {
-				resolveErr = fmt.Errorf("nil pathor")
-			}
+			// Evaluate expression via unified entry lookup boundary
+			rawVal, resolveErr := ast.ResolveEntryPath(entry, expr)
 
 			if resolveErr == nil {
 				desc.MatchCount++
 				typeStr := "nil"
 				if rawVal != nil {
-					if pimVal, ok := rawVal.(pimtrace.Value); ok {
-						typeStr = strings.ToLower(fmt.Sprintf("%v", pimVal.Type()))
-					} else {
-						t := reflect.TypeOf(rawVal)
-						if t != nil {
-							name := t.Name()
-							if name == "" {
-								name = t.String()
-							}
-							typeStr = strings.ToLower(strings.TrimPrefix(name, "pimtrace."))
-						} else {
-							typeStr = "unknown"
-						}
-					}
+					typeStr = strings.ToLower(fmt.Sprintf("%v", rawVal.Type()))
 				}
 				desc.ObservedTypes[typeStr] = true
 			}
@@ -169,5 +138,35 @@ func DescribeAndPrint(data pimtrace.Data, w io.Writer) error {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d/%d\n", d.Component, d.Name, d.Expression, typeStr, d.MatchCount, d.SampleCount)
 	}
 
+	return tw.Flush()
+}
+
+// PrintDiscoveredComponents prints valid non-default/extension components that were
+// observed during input parsing (e.g., X-* iCalendar components omitted by default).
+func PrintDiscoveredComponents(components []pimtrace.DiscoveredComponent, w io.Writer) error {
+	if len(components) == 0 {
+		return nil
+	}
+	sorted := make([]pimtrace.DiscoveredComponent, len(components))
+	copy(sorted, components)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Source == sorted[j].Source {
+			return sorted[i].Token < sorted[j].Token
+		}
+		return sorted[i].Source < sorted[j].Source
+	})
+
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w, "Non-default / Extension Components (omitted from default rows; pass -include-generic to query):")
+	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "Source\tComponent\tCount\tProperties")
+	_, _ = fmt.Fprintln(tw, "------\t---------\t-----\t----------")
+	for _, c := range sorted {
+		props := "-"
+		if len(c.Properties) > 0 {
+			props = strings.Join(c.Properties, ", ")
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", c.Source, c.Token, c.Count, props)
+	}
 	return tw.Flush()
 }

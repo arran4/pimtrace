@@ -59,8 +59,14 @@ func SupportsStandardOutputType(data pimtrace.Data, outputType string) bool {
 	case "csv":
 		_, ok := data.(pimtrace.CSVOutputCapable)
 		return ok
+	case "tsv":
+		_, ok := data.(pimtrace.TSVOutputCapable)
+		return ok
 	case "table":
 		_, ok := data.(pimtrace.TableOutputCapable)
+		return ok
+	case "json", "jsonl", "ndjson":
+		_, ok := data.(pimtrace.JSONOutputCapable)
 		return ok
 	case "mailfile":
 		_, ok := data.(pimtrace.MailFileOutputCapable)

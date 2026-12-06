@@ -40,8 +40,7 @@ func (d Data) WriteTableFile(fName string) error {
 }
 
 func (d Data) WriteTableStream(f io.Writer, fName string) error {
-	tabledata.WriteTable(d, f)
-	return nil
+	return tabledata.WriteTable(d, f)
 }
 
 func (mdt Data) WriteMBoxFile(fName string) error {

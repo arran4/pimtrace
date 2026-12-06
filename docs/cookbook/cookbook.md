@@ -133,6 +133,34 @@ icaltrace -input testdata/calendar.ics -input-type ical -parser basic -output-ty
   into table c.date-DTSTART c.sum-duration
 ```
 
+Inspect non-standard/extension iCalendar components (such as `X-*` blocks, omitted from default rows with a stderr notice and discoverable via `-describe`):
+```bash
+icaltrace -input calendar.ics -input-type ical -include-generic -parser basic -output-type table \
+  filter component contains .X- \
+  into table component p.SUMMARY
+```
+
+Find events that have reminders (`VALARM`) without flattening, or explicitly `expand` alarms while keeping parent event summaries:
+```bash
+# Parent-only summary showing events with multiple reminders:
+icaltrace -input alarms.ics -input-type ical -parser basic -output-type table \
+  filter sub.VALARM.count gt .1 \
+  into table p.SUMMARY sub.VALARM.count sub.VALARM[0].p.ACTION
+
+# Explicit expansion per alarm (retains parent identity and trigger type):
+icaltrace -input alarms.ics -input-type ical -parser basic -output-type table \
+  expand sub.VALARM \
+  into table parent.p.SUMMARY child.p.ACTION child.p.TRIGGER child.p.TRIGGER.type
+```
+
+Native iCalendar export vs tabular projection:
+- Use `-output-type ical` without `into table` to export matching components while preserving calendar metadata (`PRODID`, `CALSCALE`, original `METHOD` if present), `VTIMEZONE` definitions, nested `VALARM`s, repeated properties, and passthrough extension components:
+```bash
+icaltrace -input calendar.ics -input-type ical -parser basic -output-type ical \
+  filter p.SUMMARY icontains .Sync
+```
+- Use `into table ...` with `-output-type table` or `-output-type csv` when projecting rows into a flat table.
+
 ---
 
 ## Pipelines (stdin/stdout)

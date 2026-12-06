@@ -22,17 +22,27 @@ func InputHandler(inputType string, inputFile string, ops ...any) (pimtrace.Data
 		}
 	}
 	ventry := []*icaldata.ICalWithSource{}
+	collector := &icaldata.SourceMetadataCollector{}
 	switch inputType {
 	case "ical":
 		switch inputFile {
 		case "-":
-			nm, err := icaldata.ReadICalStream(r, inputType, inputFile)
+			var passOps []any
+			passOps = append(passOps, collector)
+			for _, op := range ops {
+				switch op.(type) {
+				case pimtrace.IncludeGenericComponents, pimtrace.StrictGenericComponents, *pimtrace.DiagnosticCollector, pimtrace.SemanticStreamOption:
+					passOps = append(passOps, op)
+				}
+			}
+			nm, err := icaldata.ReadICalStream(r, inputType, inputFile, passOps...)
 			if err != nil {
 				return nil, err
 			}
 			ventry = append(ventry, nm...)
 		default:
-			nm, err := dataformats.ReadFile(inputType, inputFile, icaldata.ReadICalStream, ops...)
+			readOps := append(append([]any(nil), ops...), collector)
+			nm, err := dataformats.ReadFile(inputType, inputFile, icaldata.ReadICalStream, readOps...)
 			if err != nil {
 				return nil, err
 			}
@@ -43,7 +53,10 @@ func InputHandler(inputType string, inputFile string, ops ...any) (pimtrace.Data
 	default:
 		return nil, fmt.Errorf("please specify an -input-type. got %s", inputType)
 	}
-	return icaldata.Data(ventry), nil
+	return &icaldata.CalendarData{
+		Entries: ventry,
+		Sources: collector.Sources,
+	}, nil
 }
 
 func PrintInputHelp(w io.Writer) {

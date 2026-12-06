@@ -46,6 +46,15 @@ Limits the number of output rows to the specified integer. The parser generally 
 
 **Syntax:** `limit <N>` (where N is a positive integer)
 
+#### `expand`
+Explicitly unnests a collection field (such as nested iCalendar subcomponents `sub.VALARM`) into one row per child element while preserving parent identity. Records with zero matching children emit zero rows. Default queries without `expand` keep parent records unflattened.
+
+**Syntax:** `expand <collection_expr>`
+**Namespaces inside expanded rows:**
+*   `parent.<field>` : Accesses fields on the owning parent record (e.g., `parent.p.SUMMARY`, `parent.component`).
+*   `child.<field>` : Accesses fields on the expanded child component (e.g., `child.p.ACTION`, `child.p.TRIGGER`, `child.p.TRIGGER.type`).
+*   `child_index` : Zero-based index of the child within the parent's collection.
+
 ---
 
 ## Expressions
@@ -56,6 +65,8 @@ Expressions represent data points from the underlying records, transformed value
 *   `c.<ColumnName>` : Refers to a CSV or general table column (e.g., `c.Amount`).
 *   `h.<HeaderName>` : Refers to a Mail header field (e.g., `h.From`).
 *   `p.<PropertyName>` : Refers to an iCalendar property (e.g., `p.DTSTART`).
+*   `component` / `type` : Refers to the iCalendar component token (e.g., `VEVENT`, `VTODO`, or an `X-*` extension component when `-include-generic` is enabled in `icaltrace`).
+*   `sub` / `sub.<TOKEN>` : Refers to ordered nested iCalendar subcomponents on an entry (e.g., `sub.VALARM`, `sub.VALARM.count`, `sub.VALARM[0].p.ACTION`, `sub.VALARM[-1].p.TRIGGER.type`). For `TRIGGER`, `.type` reports `relative` or `absolute`.
 
 ### Functions
 Functions transform values or extract information. They are prefixed with `f.` and take arguments in brackets `[]` without spaces.

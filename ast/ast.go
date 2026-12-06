@@ -11,7 +11,6 @@ import (
 	"unicode"
 
 	"github.com/arran4/go-evaluator"
-	"github.com/arran4/lookup"
 )
 
 var (
@@ -96,7 +95,7 @@ type EntryExpression string
 
 func (ve EntryExpression) ColumnName() string {
 	ss := strings.SplitN(string(ve), ".", 2)
-	s := ""
+	s := ss[0]
 	if len(ss) > 1 {
 		s = ss[1]
 	}
@@ -109,7 +108,7 @@ func (ve EntryExpression) ColumnName() string {
 }
 
 func (ve EntryExpression) Execute(d pimtrace.Entry, ctx *evaluator.Context) (pimtrace.Value, error) {
-	return d.Get(string(ve))
+	return ResolveEntryPath(d, string(ve))
 }
 
 func (ve EntryExpression) Evaluate(d interface{}, opts ...any) (interface{}, error) {
@@ -118,19 +117,19 @@ func (ve EntryExpression) Evaluate(d interface{}, opts ...any) (interface{}, err
 	}
 	eEntry, ok := d.(pimtrace.Entry)
 	if !ok {
-		return nil, fmt.Errorf("invalid entry type")
+		return nil, fmt.Errorf("invalid entry type %T", d)
 	}
-
-	// Create adapter
-	ep := NewEntryPathor(eEntry)
-
-	// Use lookup to traverse
-	// We need to pass the path string(ve) which might be "c.date"
-	// lookup.Reflect(ep) returns a Reflector wrapping EntryPathor.
-	// Reflector.Find(path) will call EntryPathor.Find(path) because we implemented Finder interface check in Reflector.
-
-	res := lookup.Reflect(ep).Find(string(ve))
-	return res.Raw(), nil
+	val, err := ResolveEntryPath(eEntry, string(ve))
+	if err != nil {
+		// In boolean filter expressions, an absent optional field evaluates as nil
+		// rather than aborting the entire dataset, whereas syntax, nil-entry, and
+		// evaluation/parse errors always propagate.
+		if isMissingFieldError(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return val, nil
 }
 
 type OpFunc func(pimtrace.Value, pimtrace.Value) (bool, error)

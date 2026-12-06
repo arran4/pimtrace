@@ -17,6 +17,29 @@ var (
 	date    = "unknown"
 )
 
+func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name string) *shared.Config {
+	return &shared.Config{
+		Stdout:         stdout,
+		Stderr:         stderr,
+		Stdin:          stdin,
+		Args:           args,
+		Name:           name,
+		PrintQueryHelp: PrintQueryHelp,
+		PrintVersion: func(w io.Writer) {
+			_, _ = fmt.Fprintln(w, version, commit, date)
+		},
+		InputHandler: InputHandler,
+		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
+			return OutputHandler(data, outputType, outputFile, stdout)
+		},
+		InferInputType:         inferICalInputType,
+		SupportedInputTypes:    icalSupportedInputTypes,
+		NativeOutputPreference: icalNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
+		IncludeGeneric:         true,
+	}
+}
+
 var icalSupportedInputTypes = []string{"ical"}
 
 func inferICalInputType(inputFile string) (string, error) {
@@ -36,25 +59,7 @@ func icalNativeOutputPreference(inputType string) string {
 }
 
 func main() {
-	os.Exit(shared.Run(&shared.Config{
-		Stdout:         os.Stdout,
-		Stderr:         os.Stderr,
-		Stdin:          os.Stdin,
-		Args:           os.Args[1:],
-		Name:           os.Args[0],
-		PrintQueryHelp: PrintQueryHelp,
-		PrintVersion: func(w io.Writer) {
-			_, _ = fmt.Fprintln(w, version, commit, date)
-		},
-		InputHandler: InputHandler,
-		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
-			return OutputHandler(data, outputType, outputFile, stdout)
-		},
-		InferInputType:         inferICalInputType,
-		SupportedInputTypes:    icalSupportedInputTypes,
-		NativeOutputPreference: icalNativeOutputPreference,
-		SupportsOutputType:     shared.SupportsStandardOutputType,
-	}))
+	os.Exit(shared.Run(newConfig(os.Stdin, os.Stdout, os.Stderr, os.Args[1:], os.Args[0])))
 }
 
 func PrintQueryHelp(w io.Writer, parser string) {

@@ -1,0 +1,23 @@
+Verify icaltrace rejects invalid query syntax with exit status 2 and stderr diagnostic.
+
+-- meta.json --
+{
+  "no_golden_update": true
+}
+-- args.json --
+["-parser", "basic", "-input", "-", "-input-type", "ical", "-output-type", "count", "badtoken"]
+-- stdin --
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//EN
+BEGIN:VEVENT
+UID:evt-1
+DTSTART:20240101T100000Z
+SUMMARY:One
+END:VEVENT
+END:VCALENDAR
+-- exit.txt --
+2
+-- stdout.golden --
+-- stderr.golden --
+Parse Error: unknown expression: badtoken

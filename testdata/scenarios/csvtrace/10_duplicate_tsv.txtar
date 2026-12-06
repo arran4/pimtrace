@@ -1,0 +1,13 @@
+Verify csvtrace preserves duplicate column headers and reversible TSV escaping with inferred input type and explicit TSV output.
+
+-- args.json --
+["-input", "${WORK}/notes.csv", "-output-type", "tsv", "filter", "c.#1", "eq", ".Alice"]
+-- files/notes.csv --
+Name,Note,Note
+Alice,"a	b","line1
+line2"
+Bob,ignored,row
+-- stdout.golden --
+Name	Note	Note
+Alice	a\tb	line1\nline2
+-- stderr.golden --
