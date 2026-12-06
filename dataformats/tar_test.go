@@ -144,4 +144,73 @@ func TestReadTarStream_StrictAndBestEffort(t *testing.T) {
 			t.Fatalf("corrupt tar must not be downgraded to PartialResultError: %v", err)
 		}
 	})
+
+	t.Run("corrupt gzip trailer after partial tar member becomes fatal hard error", func(t *testing.T) {
+		gzBytes := buildTestTar(t, true, map[string]string{
+			"01-valid.txt":   "valid content",
+			"02-invalid.txt": "invalid content",
+		})
+		// Flip bits in the 8-byte gzip CRC32/ISIZE trailer (beyond tar EOF zero blocks)
+		corruptTrailer := append([]byte(nil), gzBytes...)
+		corruptTrailer[len(corruptTrailer)-6] ^= 0xFF
+
+		mockFS := fsystest.MapFSAdapter{
+			MapFS: fstest.MapFS{
+				"badtrailer.tar.gz": &fstest.MapFile{Data: corruptTrailer},
+			},
+		}
+		res, err := ReadTarFile("mock", "badtrailer.tar.gz", mockNext, []string{"*"}, mockFS, Gzip)
+		if err == nil {
+			t.Fatalf("expected fatal gzip trailer error, got nil")
+		}
+		var partial *pimtrace.PartialResultError
+		if errors.As(err, &partial) {
+			t.Fatalf("corrupt gzip trailer combined with PartialResultError must remain fatal, not PartialResultError: %v", err)
+		}
+		if res != nil {
+			t.Fatalf("expected nil result on fatal gzip trailer failure, got %v", res)
+		}
+	})
+
+	t.Run("truncated gzip stream becomes fatal hard error", func(t *testing.T) {
+		gzBytes := buildTestTar(t, true, map[string]string{
+			"01-valid.txt": "valid content",
+		})
+		truncated := gzBytes[:len(gzBytes)-4]
+		res, err := ReadTarStream(bytes.NewReader(truncated), "mock", "trunc.tar.gz", mockNext, []string{"*"}, Gzip)
+		if err == nil {
+			t.Fatalf("expected truncated gzip error, got nil")
+		}
+		var partial *pimtrace.PartialResultError
+		if errors.As(err, &partial) {
+			t.Fatalf("truncated gzip must not downgrade to PartialResultError: %v", err)
+		}
+		if res != nil {
+			t.Fatalf("expected nil result on truncated gzip, got %v", res)
+		}
+	})
+
+	t.Run("failing closer combined with PartialResultError remains fatal and preserves closer cause", func(t *testing.T) {
+		errClose := errors.New("disk close failed")
+		failMapper := ReaderStreamMapper(func(r io.Reader) (io.Reader, error) {
+			return &CloseOverwriter{
+				NewRead:  r.Read,
+				NewClose: func() error { return errClose },
+			}, nil
+		})
+		res, err := ReadTarStream(bytes.NewReader(tarBytes), "mock", "closefail.tar", mockNext, []string{"*"}, failMapper)
+		if err == nil {
+			t.Fatalf("expected fatal closer error, got nil")
+		}
+		var partial *pimtrace.PartialResultError
+		if errors.As(err, &partial) {
+			t.Fatalf("closer failure must NOT leave PartialResultError matchable via errors.As: %v", err)
+		}
+		if !errors.Is(err, errClose) {
+			t.Fatalf("expected errors.Is(err, errClose), got %v", err)
+		}
+		if res != nil {
+			t.Fatalf("expected nil result on closer failure, got %v", res)
+		}
+	})
 }

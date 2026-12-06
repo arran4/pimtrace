@@ -8,7 +8,6 @@ import (
 	"github.com/emersion/go-message/mail"
 	"github.com/jhillyerd/enmime"
 	"io"
-	"log"
 	"pimtrace"
 	"pimtrace/dataformats"
 )
@@ -21,10 +20,10 @@ func ReadMBoxStream(f io.Reader, fType string, fName string, ops ...any) (res []
 		for i := range closers {
 			fc := closers[len(closers)-i-1]
 			if cerr := fc.Close(); cerr != nil {
-				if err == nil {
-					err = fmt.Errorf("closing ReaderStreamMapper: %w", cerr)
-				} else {
-					log.Printf("error closing ReaderStreamMapper: %s", cerr)
+				var fatal bool
+				fatal, err = dataformats.CombineCloserError(err, cerr, "closing ReaderStreamMapper")
+				if fatal {
+					res = nil
 				}
 			}
 		}
@@ -103,10 +102,10 @@ func ReadMailStream(f io.Reader, fType string, fName string, ops ...any) (res []
 		for i := range closers {
 			fc := closers[len(closers)-i-1]
 			if cerr := fc.Close(); cerr != nil {
-				if err == nil {
-					err = fmt.Errorf("closing ReaderStreamMapper: %w", cerr)
-				} else {
-					log.Printf("error closing ReaderStreamMapper: %s", cerr)
+				var fatal bool
+				fatal, err = dataformats.CombineCloserError(err, cerr, "closing ReaderStreamMapper")
+				if fatal {
+					res = nil
 				}
 			}
 		}
@@ -119,7 +118,7 @@ func ReadMailStream(f io.Reader, fType string, fName string, ops ...any) (res []
 		return nil, fmt.Errorf("reading message: %w", err)
 	}
 	if msg == nil || msg.Root == nil || len(msg.Root.Header) == 0 {
-		return nil, nil
+		return nil, fmt.Errorf("reading message %s: %w", fName, ErrMissingRootHeader)
 	}
 	mws := &MailWithSource{
 		SourceFile: fName,

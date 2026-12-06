@@ -337,6 +337,18 @@ func TestReadMailStream(t *testing.T) {
 	if res[0].MailHeader.Get("Subject") != "Test Email" {
 		t.Errorf("ReadMailStream subject = %v, want Test Email", res[0].MailHeader.Get("Subject"))
 	}
+
+	t.Run("standalone headerless or empty mailfile returns error not nil,nil", func(t *testing.T) {
+		for _, bad := range []string{"", "\nBody without headers\n"} {
+			_, herr := ReadMailStream(strings.NewReader(bad), "mailfile", "missing_hdr.eml")
+			if !errors.Is(herr, ErrMissingRootHeader) {
+				t.Errorf("ReadMailStream(%q) err = %v, want errors.Is(_, ErrMissingRootHeader)", bad, herr)
+			}
+		}
+		if _, herr := ReadMailStream(strings.NewReader("Body without headers\n"), "mailfile", "bad_line.eml"); herr == nil {
+			t.Errorf("ReadMailStream with malformed initial line expected error, got nil")
+		}
+	})
 }
 
 func TestReadMBoxStream(t *testing.T) {

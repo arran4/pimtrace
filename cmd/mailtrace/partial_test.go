@@ -195,4 +195,45 @@ func TestCLI_PartialResultsAndStrictModes(t *testing.T) {
 			t.Errorf("expected Read Error on stderr, got:\n%s", stderr)
 		}
 	})
+
+	t.Run("corrupt gzip trailer after valid+malformed mboxtargz fails fatally exit 1 even with -fail-on-partial", func(t *testing.T) {
+		tgzPath := makeMboxTarGz(t, map[string]string{
+			"a.mbox": validMalformedValid,
+		})
+		raw, err := os.ReadFile(tgzPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw[len(raw)-6] ^= 0xFF
+		if err := os.WriteFile(tgzPath, raw, 0644); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := run("", "-parser", "basic", "-input", tgzPath, "-input-type", "mboxtargz", "-fail-on-partial", "-output-type", "table", "into", "table", "h.Subject")
+		if code != 1 {
+			t.Fatalf("expected exit 1 on corrupt gzip trailer, got %d (stdout=%q stderr=%q)", code, stdout, stderr)
+		}
+		if stdout != "" {
+			t.Errorf("expected empty stdout on fatal decompression trailer failure, got:\n%s", stdout)
+		}
+		if !strings.Contains(stderr, "Read Error:") {
+			t.Errorf("expected Read Error on stderr, got:\n%s", stderr)
+		}
+	})
+
+	t.Run("standalone headerless mailfile fails fatally exit 1 instead of returning empty success", func(t *testing.T) {
+		badEml := filepath.Join(t.TempDir(), "headerless.eml")
+		if err := os.WriteFile(badEml, []byte("\nBody without RFC 5322 headers\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := run("", "-parser", "basic", "-input", badEml, "-input-type", "mailfile", "-output-type", "table", "into", "table", "h.Subject")
+		if code != 1 {
+			t.Fatalf("expected exit 1 on headerless mailfile, got %d (stdout=%q stderr=%q)", code, stdout, stderr)
+		}
+		if stdout != "" {
+			t.Errorf("expected empty stdout on headerless mailfile error, got:\n%s", stdout)
+		}
+		if !strings.Contains(stderr, "Read Error:") || !strings.Contains(stderr, "missing root header") {
+			t.Errorf("expected Read Error mentioning missing root header, got:\n%s", stderr)
+		}
+	})
 }

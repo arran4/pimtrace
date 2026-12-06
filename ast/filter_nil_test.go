@@ -31,7 +31,11 @@ func TestFilter_NilAndTypedNilEntries(t *testing.T) {
 	}
 	ctx := &evaluator.Context{}
 
-	t.Run("appending nil slice does not insert nil element", func(t *testing.T) {
+	// Note on the historical issue #56 panic diagnosis:
+	// Appending a nil slice (ms = append(ms, nilSlice...)) does NOT insert a nil element
+	// into the result slice. The real Filter panic occurs only when an explicit nil or
+	// typed-nil pointer element already exists in Data and enters Filter/evaluator.
+	t.Run("appending nil slice does not insert nil element (distinct from defensive guard below)", func(t *testing.T) {
 		var ms []*maildata.MailWithSource
 		var nilSlice []*maildata.MailWithSource
 		ms = append(ms, nilSlice...)
