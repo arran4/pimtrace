@@ -3,10 +3,12 @@ package maildata
 import (
 	"bytes"
 	_ "embed"
+	"errors"
 	"github.com/emersion/go-message/mail"
 	"github.com/google/go-cmp/cmp"
 	"mime/multipart"
 	"pimtrace"
+	"pimtrace/dataformats"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +337,18 @@ func TestReadMailStream(t *testing.T) {
 	if res[0].MailHeader.Get("Subject") != "Test Email" {
 		t.Errorf("ReadMailStream subject = %v, want Test Email", res[0].MailHeader.Get("Subject"))
 	}
+
+	t.Run("standalone headerless or empty mailfile returns error not nil,nil", func(t *testing.T) {
+		for _, bad := range []string{"", "\nBody without headers\n"} {
+			_, herr := ReadMailStream(strings.NewReader(bad), "mailfile", "missing_hdr.eml")
+			if !errors.Is(herr, ErrMissingRootHeader) {
+				t.Errorf("ReadMailStream(%q) err = %v, want errors.Is(_, ErrMissingRootHeader)", bad, herr)
+			}
+		}
+		if _, herr := ReadMailStream(strings.NewReader("Body without headers\n"), "mailfile", "bad_line.eml"); herr == nil {
+			t.Errorf("ReadMailStream with malformed initial line expected error, got nil")
+		}
+	})
 }
 
 func TestReadMBoxStream(t *testing.T) {
@@ -386,4 +400,87 @@ func TestMailWithSource_Header(t *testing.T) {
 	if resH.Get("Subject") != "Test" {
 		t.Errorf("Header() failed")
 	}
+}
+
+func TestReadMBoxStream_Strict(t *testing.T) {
+	mboxData := "From sender@example.com Wed Jun 19 12:00:00 2024\n" +
+		"Subject: Valid 1\n\n" +
+		"Body\n" +
+		"From sender@example.com Wed Jun 19 12:00:00 2024\n" +
+		"Subject: Invalid 2\n" +
+		"Content-Type: multipart/mixed; boundary=\"\"\n\n" +
+		"Body\n" +
+		"From sender@example.com Wed Jun 19 12:00:00 2024\n" +
+		"Subject: Valid 3\n\n" +
+		"Body\n" +
+		"From sender@example.com Wed Jun 19 12:00:00 2024\n" +
+		"Subject: Invalid 4\n" +
+		"Content-Type: multipart/mixed; boundary=\"\"\n\n" +
+		"Body\n"
+
+	t.Run("best-effort (default) preserves non-nil records and true ordinals", func(t *testing.T) {
+		r := strings.NewReader(mboxData)
+		res, err := ReadMBoxStream(r, "mbox", "test.mbox")
+		var partial *pimtrace.PartialResultError
+		if !errors.As(err, &partial) {
+			t.Fatalf("expected PartialResultError in best-effort mode, got %v", err)
+		}
+		if len(res) != 2 {
+			t.Fatalf("expected 2 valid messages out of 4, got %d", len(res))
+		}
+		for i, m := range res {
+			if m == nil {
+				t.Fatalf("unexpected nil element at index %d", i)
+			}
+		}
+		if res[0].MailHeader.Get("Subject") != "Valid 1" || res[1].MailHeader.Get("Subject") != "Valid 3" {
+			t.Errorf("unexpected retained subjects: %q, %q", res[0].MailHeader.Get("Subject"), res[1].MailHeader.Get("Subject"))
+		}
+		if partial.Skipped != 2 || len(partial.Records) != 2 {
+			t.Fatalf("expected 2 skipped records, got Skipped=%d len(Records)=%d", partial.Skipped, len(partial.Records))
+		}
+		if partial.Records[0].Ordinal != 2 || partial.Records[1].Ordinal != 4 {
+			t.Errorf("expected true 1-based ordinals [2, 4], got [%d, %d]", partial.Records[0].Ordinal, partial.Records[1].Ordinal)
+		}
+		if partial.Records[0].Err == nil || !errors.Is(err, partial.Records[0].Err) {
+			t.Errorf("expected underlying cause preserved via errors.Is")
+		}
+	})
+
+	t.Run("headerless record is counted not silently dropped", func(t *testing.T) {
+		headerlessMbox := "From sender@example.com Wed Jun 19 12:00:00 2024\n" +
+			"Subject: Valid 1\n\n" +
+			"Body 1\n" +
+			"From sender@example.com Wed Jun 19 12:01:00 2024\n" +
+			"\n" +
+			"Body without any headers\n" +
+			"From sender@example.com Wed Jun 19 12:02:00 2024\n" +
+			"Subject: Valid 3\n\n" +
+			"Body 3\n"
+		res, err := ReadMBoxStream(strings.NewReader(headerlessMbox), "mbox", "headerless.mbox")
+		var partial *pimtrace.PartialResultError
+		if !errors.As(err, &partial) {
+			t.Fatalf("expected PartialResultError for headerless message, got %v", err)
+		}
+		if len(res) != 2 {
+			t.Fatalf("expected 2 valid messages, got %d", len(res))
+		}
+		if partial.Skipped != 1 || len(partial.Records) != 1 || partial.Records[0].Ordinal != 2 {
+			t.Errorf("expected skipped record 2, got %+v", partial)
+		}
+		if !errors.Is(err, ErrMissingRootHeader) {
+			t.Errorf("expected ErrMissingRootHeader via errors.Is, got %v", err)
+		}
+	})
+
+	t.Run("strict mode", func(t *testing.T) {
+		r := strings.NewReader(mboxData)
+		_, err := ReadMBoxStream(r, "mbox", "test.mbox", dataformats.StrictMode(true))
+		if err == nil {
+			t.Fatalf("expected error in strict mode, got none")
+		}
+		if !strings.Contains(err.Error(), "parsing message 2") {
+			t.Errorf("expected error to mention parsing message 2, got: %v", err)
+		}
+	})
 }
