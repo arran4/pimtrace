@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"pimtrace"
 	"pimtrace/fsys"
 	"time"
 )
@@ -125,6 +126,8 @@ func ReaderStreamMapperOptionProcessor(f io.Reader, ops []any) (io.Reader, []io.
 			// Injected stdin
 		case io.Writer:
 			// Injected stdout/stderr
+		case pimtrace.CollisionPolicy:
+			// Semantic column collision policy handled by table/group readers
 		case string:
 			// "progressor" flag passing
 			if op == "progressor" {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"pimtrace"
 	"pimtrace/fsys"
 )
 
@@ -46,5 +47,11 @@ func ReadFile[T any](fType string, fName string, next Next[T], ops ...any) (res 
 	if err != nil {
 		return nil, err
 	}
-	return next(ff, fType, fName)
+	var passOps []any
+	for _, op := range ops {
+		if cp, ok := op.(pimtrace.CollisionPolicy); ok {
+			passOps = append(passOps, cp)
+		}
+	}
+	return next(ff, fType, fName, passOps...)
 }
