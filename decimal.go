@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+const (
+	// MaxDecimalExponent bounds accepted base-10 exponents in parsed decimal strings
+	// to prevent huge big.Int allocations from malformed or adversarial inputs.
+	MaxDecimalExponent = 10000
+	// MaxDecimalScale bounds the resulting fractional digit count in parsed decimals.
+	MaxDecimalScale = 10000
+	// MaxDecimalDigits bounds the total integer+fractional digit length of parsed decimals.
+	MaxDecimalDigits = 10000
+)
+
 var (
 	// ErrNonNumericValue indicates an input could not be parsed as a finite decimal number.
 	ErrNonNumericValue = errors.New("non-numeric value")
@@ -17,6 +27,8 @@ var (
 	ErrNonFiniteNumber = errors.New("non-finite float")
 	// ErrNumericOverflow indicates an integer calculation exceeded platform int bounds.
 	ErrNumericOverflow = errors.New("integer overflow")
+	// ErrDecimalRangeExceeded indicates an exponent or scale exceeds documented resource limits.
+	ErrDecimalRangeExceeded = errors.New("decimal exponent or precision out of supported range")
 )
 
 // ExactNumberProvider exposes an exact base-10 lexical representation for numeric values
@@ -241,16 +253,22 @@ func ParseDecimalString(raw string) (SimpleDecimalValue, error) {
 	}
 
 	mantissa := s
-	exp := 0
+	var exp int64
 	if idx := strings.IndexAny(s, "eE"); idx >= 0 {
 		mantissa = s[:idx]
 		expStr := s[idx+1:]
 		if mantissa == "" || expStr == "" {
 			return SimpleDecimalValue{}, fmt.Errorf("%w: %q", ErrNonNumericValue, raw)
 		}
-		parsedExp, err := strconv.Atoi(expStr)
+		parsedExp, err := strconv.ParseInt(expStr, 10, 64)
 		if err != nil {
+			if errors.Is(err, strconv.ErrRange) {
+				return SimpleDecimalValue{}, fmt.Errorf("%w: exponent %q in %q", ErrDecimalRangeExceeded, expStr, raw)
+			}
 			return SimpleDecimalValue{}, fmt.Errorf("%w: %q", ErrNonNumericValue, raw)
+		}
+		if parsedExp > MaxDecimalExponent || parsedExp < -MaxDecimalExponent {
+			return SimpleDecimalValue{}, fmt.Errorf("%w: exponent %d exceeds limit [-%d, %d]", ErrDecimalRangeExceeded, parsedExp, MaxDecimalExponent, MaxDecimalExponent)
 		}
 		exp = parsedExp
 	}
@@ -280,7 +298,26 @@ func ParseDecimalString(raw string) (SimpleDecimalValue, error) {
 		}
 	}
 
-	digits := intPart + fracPart
+	sigInt := strings.TrimLeft(intPart, "0")
+	sigFrac := strings.TrimRight(fracPart, "0")
+	if sigInt == "" && sigFrac == "" {
+		return SimpleDecimalValue{coeff: big.NewInt(0), scale: 0}, nil
+	}
+
+	if len(sigFrac) > MaxDecimalScale || len(sigInt)+len(sigFrac) > MaxDecimalDigits {
+		return SimpleDecimalValue{}, fmt.Errorf("%w: mantissa precision exceeds limit (%d digits / %d scale)", ErrDecimalRangeExceeded, MaxDecimalDigits, MaxDecimalScale)
+	}
+
+	// Safe int64 arithmetic: 0 <= len(sigFrac) <= MaxDecimalScale and |exp| <= MaxDecimalExponent.
+	scale64 := int64(len(sigFrac)) - exp
+	if scale64 > MaxDecimalScale {
+		return SimpleDecimalValue{}, fmt.Errorf("%w: resulting scale %d exceeds max %d", ErrDecimalRangeExceeded, scale64, MaxDecimalScale)
+	}
+	if scale64 < 0 && int64(len(sigInt)+len(sigFrac))+(-scale64) > MaxDecimalDigits {
+		return SimpleDecimalValue{}, fmt.Errorf("%w: resulting integer magnitude exceeds max %d digits", ErrDecimalRangeExceeded, MaxDecimalDigits)
+	}
+
+	digits := sigInt + sigFrac
 	coeff, ok := new(big.Int).SetString(digits, 10)
 	if !ok {
 		return SimpleDecimalValue{}, fmt.Errorf("%w: %q", ErrNonNumericValue, raw)
@@ -288,8 +325,7 @@ func ParseDecimalString(raw string) (SimpleDecimalValue, error) {
 	if neg {
 		coeff.Neg(coeff)
 	}
-	scale := len(fracPart) - exp
-	return NewSimpleDecimalValue(coeff, scale), nil
+	return NewSimpleDecimalValue(coeff, int(scale64)), nil
 }
 
 // ParseExactNumeric converts a pimtrace.Value to an exact SimpleDecimalValue.
