@@ -65,9 +65,13 @@ toolname -input <file> -input-type <type> -parser basic -output-type <type> [QUE
 
 *   `-input`: The source file (defaults to stdin `-`).
 *   `-input-type <type>`: Specifies the input format. When reading named files with recognized extensions (`.csv`, `.ics`/`.ical`, `.eml`, `.mbox`, `.mbox.gz`, `.mbox.tar`, `.mbox.tar.gz`/`.mbox.tgz`), `-input-type` is inferred automatically; explicit `-input-type` always overrides inference and is required when reading stdin (`-input -`) or unknown extensions.
-*   `-output-type <type>`: Specifies the output format. When omitted, PIMTrace negotiates a format from the input type (`csv`->`csv`, `ical`->`ical`, `mailfile`->`mailfile`, `mbox*`->`mbox`) and the last shape-changing operation (`into table`/`into summary` -> `table`, `into mbox` -> `mbox`), falling back to `list` with a stderr notice if unsupported. Explicit `-output-type` always overrides negotiation (never silently falling back).
+*   `-output-type <type>`: Specifies the output format. When omitted, PIMTrace negotiates a format from the input type (`csv`->`csv`, `ical`->`ical`, `mailfile`->`mailfile`, `mbox*`->`mbox`) and the last shape-changing operation (`into table`/`into summary`/`expand` -> `table`, `into mbox` -> `mbox`), falling back to `list` with a stderr notice if unsupported. Explicit `-output-type` always overrides negotiation (never silently falling back).
 *   `-parser <name>`: Specifies the query parser (defaults to `basic`, currently the only supported parser).
+*   `-column-policy <policy>`: Controls duplicate column handling (`best-effort` default preserves raw headers/values and resolves unique aliases when needed; `rename` materializes deterministic `_N` suffixes; `strict` rejects duplicate headers/projections).
 *   `[QUERY]`: The sequence of operations to perform on the data.
+
+### Duplicate Columns & Positional Access
+Duplicate CSV headers and projected columns are preserved in order rather than silently overwriting earlier columns. When a column name is ambiguous, name-based access (`c.Amount`) returns an error instead of guessing; select columns unambiguously via 1-based positional syntax (`c.#1`, `c.#2`), resolved unique aliases (`c.Amount_2`), or explicit `f.as[c.#2,.FirstAmount]` renaming.
 
 ## Exit Codes and Streams
 
@@ -151,6 +155,8 @@ For comprehensive information on how to construct queries, use functions, and se
 ### Outputs
 *   **Table**: ASCII table.
 *   **CSV**: Good for piping into other tools.
+*   **JSON / JSONL / NDJSON**: Row objects for tabular/projected/summary data (e.g., `-output-type json` or `-output-type jsonl | jq .`).
+*   **TSV**: Tab-separated values (`-output-type tsv`) for `cut`/`awk` pipelines. Escapes `\`, `\t`, `\n`, and `\r` as `\\`, `\t`, `\n`, `\r` to keep one record per line (note: downstream `cut`/`awk` scripts see those escape sequences when fields contain embedded tabs or newlines).
 *   **Plot**: Generate simple bar charts (e.g., `-output-type plot.bar -output chart.png`).
 *   **List**: Prints available formats (this is the default behavior if `-input-type` or `-output-type` are omitted).
 

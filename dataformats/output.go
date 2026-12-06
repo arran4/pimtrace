@@ -39,6 +39,39 @@ func OutputHandler(p pimtrace.Data, mode, outputPath string, customOutputs [][2]
 		} else {
 			return fmt.Errorf("unsupported format: %s of %s", mode, reflect.TypeOf(p))
 		}
+	case "tsv":
+		if np, ok := p.(pimtrace.TSVOutputCapable); ok {
+			switch outputPath {
+			case "-":
+				return np.WriteTSVStream(out, outputPath)
+			default:
+				return np.WriteTSVFile(outputPath)
+			}
+		} else {
+			return fmt.Errorf("unsupported format: %s of %s", mode, reflect.TypeOf(p))
+		}
+	case "json":
+		if np, ok := p.(pimtrace.JSONOutputCapable); ok {
+			switch outputPath {
+			case "-":
+				return np.WriteJSONStream(out, outputPath)
+			default:
+				return np.WriteJSONFile(outputPath)
+			}
+		} else {
+			return fmt.Errorf("unsupported format: %s of %s (project rows with 'into table' or 'into summary' first)", mode, reflect.TypeOf(p))
+		}
+	case "jsonl", "ndjson":
+		if np, ok := p.(pimtrace.JSONOutputCapable); ok {
+			switch outputPath {
+			case "-":
+				return np.WriteJSONLStream(out, outputPath)
+			default:
+				return np.WriteJSONLFile(outputPath)
+			}
+		} else {
+			return fmt.Errorf("unsupported format: %s of %s (project rows with 'into table' or 'into summary' first)", mode, reflect.TypeOf(p))
+		}
 	case "count":
 		switch outputPath {
 		case "-":
@@ -68,7 +101,10 @@ func PrintOutputHelp(out io.Writer, custom [][2]string) {
 	each := [][2]string{
 		{"list", "This help text"},
 		{"csv", "Data in csv format"},
+		{"tsv", "Data in tab-separated format (escapes \\, \\t, \\n, \\r for line-oriented shells)"},
 		{"table", "Data in a ascii table"},
+		{"json", "Data as a JSON array of row objects"},
+		{"jsonl", "Data as newline-delimited JSON objects (alias: ndjson)"},
 		{"count", "Just a count of rows"},
 		{"plot.bar", "Writes a plot of the data out, the data must be tabular and columns must be in the form of: string, number*"},
 	}

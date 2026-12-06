@@ -261,6 +261,19 @@ type EvaluatorFunctionExpression struct {
 }
 
 func (fe *EvaluatorFunctionExpression) ColumnName() string {
+	if fn, ok := funcs.Functions[ValueExpression]()[fe.Function]; ok {
+		if cn, ok := fn.(funcs.ColumnNamer[ValueExpression]); ok {
+			var veArgs []ValueExpression
+			for _, arg := range fe.Args {
+				if ve, ok := arg.(ValueExpression); ok {
+					veArgs = append(veArgs, ve)
+				}
+			}
+			if name := cn.ColumnName(veArgs); name != "" {
+				return name
+			}
+		}
+	}
 	elems := []string{fe.Function}
 	for _, arg := range fe.Args {
 		if c, ok := arg.(ValueExpression); ok {
@@ -326,30 +339,62 @@ type ColumnExpression struct {
 	Operation ValueExpression
 }
 
+const ColumnPolicyKey = "pimtrace.column_policy"
+
+func collisionPolicyFromContext(ctx *evaluator.Context) pimtrace.CollisionPolicy {
+	if ctx != nil && ctx.Variables != nil {
+		if cp, ok := ctx.Variables[ColumnPolicyKey].(pimtrace.CollisionPolicy); ok && cp != "" {
+			return cp
+		}
+	}
+	return pimtrace.CollisionPolicyBestEffort
+}
+
 type TableTransformer struct {
 	Columns []*ColumnExpression
 }
 
 func (t *TableTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pimtrace.Data, error) {
-	headers := map[string]int{}
+	colNames := make([]string, len(t.Columns))
 	for i, c := range t.Columns {
-		headers[c.Name] = i
+		colNames[i] = c.Name
 	}
+	policy := collisionPolicyFromContext(ctx)
+	if policy == pimtrace.CollisionPolicyStrict {
+		if _, err := pimtrace.ResolveColumnNames(colNames, policy); err != nil {
+			return nil, fmt.Errorf("into table: %w", err)
+		}
+	}
+	effectiveNames := colNames
+	if policy == pimtrace.CollisionPolicyRename {
+		var err error
+		effectiveNames, err = pimtrace.ResolveColumnNames(colNames, policy)
+		if err != nil {
+			return nil, fmt.Errorf("into table: %w", err)
+		}
+	}
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
+	headers := pimtrace.BuildUniqueHeaderMap(effectiveNames)
 	td := make([]*tabledata.Row, d.Len())
 	for i := 0; i < d.Len(); i++ {
 		r := make([]pimtrace.Value, len(t.Columns))
 		e := d.Entry(i)
-		for i, c := range t.Columns {
+		for ci, c := range t.Columns {
 			// Context is now passed to all ValueExpressions
 			v, err := c.Operation.Execute(e, ctx)
 			if err != nil {
 				return nil, err
 			}
-			r[i] = v
+			r[ci] = v
 		}
 		td[i] = &tabledata.Row{
-			Headers: headers,
-			Row:     r,
+			Headers:         headers,
+			ColumnNames:     effectiveNames,
+			CollisionPolicy: storedPolicy,
+			Row:             r,
 		}
 	}
 	return tabledata.Data(td), nil
@@ -476,21 +521,40 @@ type GroupTransformer struct {
 }
 
 func (g *GroupTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pimtrace.Data, error) {
-	headers := map[string]int{}
+	colNames := make([]string, len(g.Columns))
 	for i, c := range g.Columns {
-		headers[c.Name] = i
+		colNames[i] = c.Name
 	}
+	policy := collisionPolicyFromContext(ctx)
+	if policy == pimtrace.CollisionPolicyStrict {
+		if _, err := pimtrace.ResolveColumnNames(colNames, policy); err != nil {
+			return nil, fmt.Errorf("into summary: %w", err)
+		}
+	}
+	effectiveNames := colNames
+	if policy == pimtrace.CollisionPolicyRename {
+		var err error
+		effectiveNames, err = pimtrace.ResolveColumnNames(colNames, policy)
+		if err != nil {
+			return nil, fmt.Errorf("into summary: %w", err)
+		}
+	}
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
+	headers := pimtrace.BuildUniqueHeaderMap(effectiveNames)
 	td := make([]*groupdata.Row, 0)
 	pos := map[string]int{}
 	for i := 0; i < d.Len(); i++ {
 		r := make([]pimtrace.Value, len(g.Columns))
 		e := d.Entry(i)
-		for i, c := range g.Columns {
+		for ci, c := range g.Columns {
 			v, err := c.Operation.Execute(e, ctx)
 			if err != nil {
 				return nil, err
 			}
-			r[i] = v
+			r[ci] = v
 		}
 		key := pimtrace.SimpleArrayValue(r).String()
 		if p, ok := pos[key]; ok {
@@ -500,9 +564,11 @@ func (g *GroupTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pim
 			self := d.NewSelf()
 			self = self.SetEntry(self.Len(), e)
 			td = append(td, &groupdata.Row{
-				Headers:  headers,
-				Row:      pimtrace.SimpleArrayValue(r),
-				Contents: self,
+				Headers:         headers,
+				ColumnNames:     effectiveNames,
+				CollisionPolicy: storedPolicy,
+				Row:             pimtrace.SimpleArrayValue(r),
+				Contents:        self,
 			})
 		}
 	}

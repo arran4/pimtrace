@@ -16,7 +16,16 @@ import (
 var _ pimtrace.MailFileOutputCapable = (*Data)(nil)
 var _ pimtrace.MBoxOutputCapable = (*Data)(nil)
 var _ pimtrace.CSVOutputCapable = (*Data)(nil)
+var _ pimtrace.TSVOutputCapable = (*Data)(nil)
 var _ pimtrace.TableOutputCapable = (*Data)(nil)
+
+func (d Data) WriteTSVFile(fName string) error {
+	return pimtrace.WriteFileWrapper("TSV", fName, d.WriteTSVStream)
+}
+
+func (d Data) WriteTSVStream(f io.Writer, fName string) error {
+	return tabledata.WriteTsv(d, f)
+}
 
 func (d Data) WriteCSVFile(fName string) error {
 	return pimtrace.WriteFileWrapper("CSV", fName, d.WriteCSVStream)
