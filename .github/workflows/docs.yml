@@ -5,12 +5,28 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'cmd/**'
+      - 'ast/**'
+      - 'argparsers/**'
+      - 'dataformats/**'
+      - 'funcs/**'
+      - '*.go'
+      - 'readme.MD'
+      - 'functions.md'
       - '.github/workflows/docs.yml'
       - '.gitmodules'
   pull_request:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'cmd/**'
+      - 'ast/**'
+      - 'argparsers/**'
+      - 'dataformats/**'
+      - 'funcs/**'
+      - '*.go'
+      - 'readme.MD'
+      - 'functions.md'
       - '.github/workflows/docs.yml'
       - '.gitmodules'
   workflow_dispatch:
@@ -29,12 +45,12 @@ jobs:
       HUGO_VERSION: 0.131.0
     steps:
       - name: Checkout with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -49,9 +65,8 @@ jobs:
 
       - name: Configure Pages baseURL
         id: pages
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5
-        continue-on-error: true
 
       - name: Build site with Hugo
         run: |
@@ -61,22 +76,81 @@ jobs:
           fi
           hugo --source docs --minify --gc --baseURL "${BASE_URL}"
 
-      - name: Verify generated HTML output and project baseURL
+      - name: Verify generated HTML output, project baseURL, and internal links
         run: |
           test -f docs/public/index.html
           test -f docs/public/docs/start-here/index.html
           test -f docs/public/docs/guides/query-mental-model/index.html
+          test -f docs/public/docs/guides/upcoming-pr-forest/index.html
           test -f docs/public/docs/reference/index.html
           grep -q "/pimtrace/" docs/public/index.html
+          python3 - <<'PY'
+          import html.parser
+          import os
+          import urllib.parse
+
+          root = os.path.abspath("docs/public")
+          prefix = "/pimtrace/"
+          host_prefix = "https://arran4.github.io/pimtrace/"
+
+          class LinkParser(html.parser.HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.links = []
+              def handle_starttag(self, tag, attrs):
+                  for k, v in attrs:
+                      if k in ("href", "src") and v:
+                          self.links.append(v)
+
+          errors = []
+          checked = 0
+          for dirpath, _, filenames in os.walk(root):
+              for fn in filenames:
+                  if not fn.endswith(".html"):
+                      continue
+                  full = os.path.join(dirpath, fn)
+                  rel_page = os.path.relpath(full, root)
+                  p = LinkParser()
+                  with open(full, "r", encoding="utf-8") as f:
+                      p.feed(f.read())
+                  for raw in p.links:
+                      if raw.startswith(("#", "mailto:", "javascript:", "data:", "//")):
+                          continue
+                      parsed = urllib.parse.urlparse(raw)
+                      path = parsed.path
+                      if raw.startswith(host_prefix):
+                          sub = raw[len(host_prefix):].split("#", 1)[0].split("?", 1)[0]
+                      elif raw.startswith("/"):
+                          if not path.startswith(prefix):
+                              errors.append(f"{rel_page}: root-relative link missing {prefix}: {raw}")
+                              continue
+                          sub = path[len(prefix):]
+                      elif parsed.scheme in ("http", "https"):
+                          continue
+                      else:
+                          page_dir = os.path.relpath(dirpath, root)
+                          sub = "" if page_dir == "." else page_dir
+                          sub = os.path.normpath(os.path.join(sub, path))
+                      sub = urllib.parse.unquote(sub).lstrip("/")
+                      cand_file = os.path.join(root, sub)
+                      cand_idx = os.path.join(root, sub, "index.html")
+                      if not (os.path.isfile(cand_file) or os.path.isfile(cand_idx)):
+                          errors.append(f"{rel_page}: broken internal target {raw} (looked for {sub})")
+                      checked += 1
+
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print(f"Verified {checked} internal HTML links under {root}")
+          PY
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/public
 
   deploy:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     permissions:
       pages: write

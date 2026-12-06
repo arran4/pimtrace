@@ -97,4 +97,14 @@ func TestPortalStartHereExamples(t *testing.T) {
 	if strings.TrimSpace(out) != "DTSTART,SUMMARY\n20260112T090000Z,Team Standup" {
 		t.Errorf("unexpected ical portal output: %q", out)
 	}
+
+	// 4. Verify in-review PR forest guide does not claim unreleased features are on main
+	guideBytes, err := os.ReadFile(filepath.Join("..", "..", "docs", "content", "docs", "guides", "upcoming-pr-forest.md"))
+	if err != nil {
+		t.Fatalf("read upcoming-pr-forest.md: %v", err)
+	}
+	guide := string(guideBytes)
+	if !strings.Contains(guide, "In Review") || !strings.Contains(guide, "Not Yet Released on `main`") {
+		t.Errorf("upcoming-pr-forest.md missing required In Review / Not Yet Released disclaimer")
+	}
 }
