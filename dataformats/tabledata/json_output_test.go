@@ -31,13 +31,17 @@ type jsonFailWriter struct{ err error }
 
 func (w *jsonFailWriter) Write(p []byte) (int, error) { return 0, w.err }
 
-type jsonShortWriter struct{}
+type nthShortWriter struct {
+	failOnCall int
+	calls      int
+}
 
-func (w *jsonShortWriter) Write(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
+func (w *nthShortWriter) Write(p []byte) (int, error) {
+	w.calls++
+	if w.calls == w.failOnCall && len(p) > 0 {
+		return len(p) - 1, nil
 	}
-	return len(p) - 1, nil
+	return len(p), nil
 }
 
 func TestWriteJSONAndJSONL(t *testing.T) {
@@ -148,8 +152,31 @@ func TestWriteJSONAndJSONL(t *testing.T) {
 		if err := good.WriteJSONLStream(&jsonFailWriter{err: wantErr}, "-"); !errors.Is(err, wantErr) {
 			t.Errorf("expected wantErr, got %v", err)
 		}
-		if err := good.WriteJSONLStream(&jsonShortWriter{}, "-"); !errors.Is(err, io.ErrShortWrite) {
-			t.Errorf("expected io.ErrShortWrite, got %v", err)
+		if err := good.WriteJSONLStream(&nthShortWriter{failOnCall: 1}, "-"); !errors.Is(err, io.ErrShortWrite) {
+			t.Errorf("expected io.ErrShortWrite on JSONL row, got %v", err)
+		}
+		// Short writes on empty array, opening "[", row, and closing "]"
+		if err := (Data{}).WriteJSONStream(&nthShortWriter{failOnCall: 1}, "-"); !errors.Is(err, io.ErrShortWrite) {
+			t.Errorf("expected io.ErrShortWrite on empty JSON [], got %v", err)
+		}
+		for call := 1; call <= 3; call++ {
+			if err := good.WriteJSONStream(&nthShortWriter{failOnCall: call}, "-"); !errors.Is(err, io.ErrShortWrite) {
+				t.Errorf("call=%d expected io.ErrShortWrite on JSON stream, got %v", call, err)
+			}
+		}
+	})
+
+	t.Run("preserves strict collision policy during JSON serialization", func(t *testing.T) {
+		dup := Data{
+			&Row{
+				ColumnNames:     []string{"Amt", "Amt"},
+				CollisionPolicy: pimtrace.CollisionPolicyStrict,
+				Row:             []pimtrace.Value{pimtrace.SimpleIntegerValue(1), pimtrace.SimpleIntegerValue(2)},
+			},
+		}
+		var buf bytes.Buffer
+		if err := dup.WriteJSONStream(&buf, "-"); !errors.Is(err, pimtrace.ErrDuplicateColumn) {
+			t.Fatalf("expected ErrDuplicateColumn under strict policy, got %v", err)
 		}
 	})
 }

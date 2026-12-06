@@ -43,12 +43,11 @@ func (d Data) WriteJSONLStream(f io.Writer, fName string) error {
 
 func writeGroupJSON(d Data, f io.Writer, jsonLines bool) error {
 	if len(d) == 0 {
-		return tabledata.WriteJSONRows(nil, nil, f, jsonLines)
+		return tabledata.WriteJSONStreamRows(nil, 0, nil, f, jsonLines, pimtrace.CollisionPolicyBestEffort)
 	}
 	cols := d[0].HeadersStringArray()
-	rows := make([][]pimtrace.Value, len(d))
-	for i, r := range d {
-		rows[i] = r.Row
-	}
-	return tabledata.WriteJSONRows(cols, rows, f, jsonLines)
+	policy := d[0].CollisionPolicy
+	return tabledata.WriteJSONStreamRows(cols, len(d), func(i int) []pimtrace.Value {
+		return d[i].Row
+	}, f, jsonLines, policy)
 }

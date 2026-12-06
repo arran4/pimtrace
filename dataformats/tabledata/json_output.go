@@ -30,41 +30,52 @@ func (d Data) WriteJSONLStream(f io.Writer, fName string) error {
 
 func writeTableJSON(d Data, f io.Writer, jsonLines bool) error {
 	if len(d) == 0 {
-		return WriteJSONRows(nil, nil, f, jsonLines)
+		return WriteJSONStreamRows(nil, 0, nil, f, jsonLines, pimtrace.CollisionPolicyBestEffort)
 	}
 	cols := d[0].HeadersStringArray()
-	rows := make([][]pimtrace.Value, len(d))
-	for i, r := range d {
-		rows[i] = r.Row
-	}
-	return WriteJSONRows(cols, rows, f, jsonLines)
+	policy := d[0].CollisionPolicy
+	return WriteJSONStreamRows(cols, len(d), func(i int) []pimtrace.Value {
+		return d[i].Row
+	}, f, jsonLines, policy)
 }
 
 // WriteJSONRows encodes ordered tabular rows as either a JSON array of objects
 // or streaming newline-delimited JSON objects (JSONL/NDJSON), preserving column
 // order and resolving duplicate column names deterministically without silent overwrite.
 func WriteJSONRows(cols []string, rows [][]pimtrace.Value, f io.Writer, jsonLines bool) error {
-	if len(rows) == 0 {
+	return WriteJSONStreamRows(cols, len(rows), func(i int) []pimtrace.Value {
+		return rows[i]
+	}, f, jsonLines, pimtrace.CollisionPolicyBestEffort)
+}
+
+// WriteJSONStreamRows streams rows produced by rowAt(0..rowCount-1) as JSON or JSONL
+// without materializing a second row matrix, enforcing policy for column collisions and
+// applying short-write detection uniformly across delimiters and row payloads.
+func WriteJSONStreamRows(cols []string, rowCount int, rowAt func(int) []pimtrace.Value, f io.Writer, jsonLines bool, policy pimtrace.CollisionPolicy) error {
+	if policy == "" {
+		policy = pimtrace.CollisionPolicyBestEffort
+	}
+	if rowCount == 0 {
 		if jsonLines {
 			return nil
 		}
-		_, err := io.WriteString(f, "[]\n")
-		return err
+		return writeAll(f, []byte("[]\n"))
 	}
 
-	resolvedCols, err := pimtrace.ResolveColumnNames(cols, pimtrace.CollisionPolicyBestEffort)
+	resolvedCols, err := pimtrace.ResolveColumnNames(cols, policy)
 	if err != nil {
 		return err
 	}
 
 	if !jsonLines {
-		if _, err := io.WriteString(f, "[\n"); err != nil {
+		if err := writeAll(f, []byte("[\n")); err != nil {
 			return err
 		}
 	}
 
 	var buf bytes.Buffer
-	for ri, row := range rows {
+	for ri := 0; ri < rowCount; ri++ {
+		row := rowAt(ri)
 		buf.Reset()
 		if !jsonLines {
 			buf.WriteString("  ")
@@ -91,7 +102,7 @@ func WriteJSONRows(cols []string, rows [][]pimtrace.Value, f io.Writer, jsonLine
 		buf.WriteByte('}')
 		if jsonLines {
 			buf.WriteByte('\n')
-		} else if ri < len(rows)-1 {
+		} else if ri < rowCount-1 {
 			buf.WriteString(",\n")
 		} else {
 			buf.WriteByte('\n')
@@ -102,7 +113,7 @@ func WriteJSONRows(cols []string, rows [][]pimtrace.Value, f io.Writer, jsonLine
 	}
 
 	if !jsonLines {
-		if _, err := io.WriteString(f, "]\n"); err != nil {
+		if err := writeAll(f, []byte("]\n")); err != nil {
 			return err
 		}
 	}
