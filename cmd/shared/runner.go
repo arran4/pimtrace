@@ -53,6 +53,7 @@ func Run(c *Config) int {
 		outputType   = f.String("output-type", "list", "The output type")
 		outputFile   = f.String("output", "-", "Output file or - for stdout")
 		parser       = f.String("parser", "", "Select the query parser (currently only `basic` is supported)")
+		columnPolicy = f.String("column-policy", string(pimtrace.CollisionPolicyBestEffort), "Duplicate column policy: best-effort, strict, or rename")
 		versionFlag  = f.Bool("version", false, "Prints the version")
 		helpFlag     = f.Bool("help", false, "Prints help")
 		describeFlag   = f.Bool("describe", false, "Discovers and describes the available schema/fields")
@@ -118,10 +119,16 @@ func Run(c *Config) int {
 	// Since basic parser allows empty trailing tokens, we skip the secondary "f.NArg() == 0" check.
 	// This also resolves a staticcheck SA9003 empty branch warning.
 
+	policy, err := pimtrace.ParseCollisionPolicy(*columnPolicy)
+	if err != nil {
+		_, _ = fmt.Fprintf(c.Stderr, "Error parsing flags: %v\n", err)
+		return 2
+	}
+
 	var iops []any
 	iops = append(iops, struct{ io.Reader }{c.Stdin}) // Ensure stdin injected
 	diag := &pimtrace.DiagnosticCollector{}
-	iops = append(iops, diag)
+	iops = append(iops, diag, policy)
 
 	if c.Progressor && progress != nil && *progress {
 		iops = append(iops, "progressor")
@@ -171,6 +178,9 @@ func Run(c *Config) int {
 				"year":  &funcs.YearAdapter{},
 				"month": &funcs.MonthAdapter{},
 				"as":    &funcs.AsAdapter{},
+			},
+			Variables: map[string]interface{}{
+				ast.ColumnPolicyKey: policy,
 			},
 		}
 		data, err = ops.Execute(data, ctx)

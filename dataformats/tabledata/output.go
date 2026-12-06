@@ -24,12 +24,33 @@ func (d Data) WriteTableFile(fName string) error {
 }
 
 func (d Data) WriteTableStream(f io.Writer, fName string) error {
-	WriteTable(d, f)
-	return nil
+	return WriteTable(d, f)
 }
 
-func WriteTable[T pimtrace.HasStringArray](d []T, f io.Writer) {
-	table := tablewriter.NewWriter(f)
+type errTrackingWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (ew *errTrackingWriter) Write(p []byte) (int, error) {
+	if ew.err != nil {
+		return 0, ew.err
+	}
+	n, err := ew.w.Write(p)
+	if err != nil {
+		ew.err = err
+		return n, err
+	}
+	if n < len(p) {
+		ew.err = io.ErrShortWrite
+		return n, io.ErrShortWrite
+	}
+	return n, nil
+}
+
+func WriteTable[T pimtrace.HasStringArray](d []T, f io.Writer) error {
+	ew := &errTrackingWriter{w: f}
+	table := tablewriter.NewWriter(ew)
 	var headers []string
 	for i, v := range d {
 		if i == 0 {
@@ -39,6 +60,7 @@ func WriteTable[T pimtrace.HasStringArray](d []T, f io.Writer) {
 		table.Append(v.StringArray(headers))
 	}
 	table.Render() // Send output
+	return ew.err
 }
 
 func WriteCsv[T pimtrace.HasStringArray](d []T, f io.Writer) error {
