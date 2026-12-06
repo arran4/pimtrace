@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"pimtrace"
 	"pimtrace/dataformats/tabledata"
+	"strings"
 )
 
 var _ pimtrace.MailFileOutputCapable = (*Data)(nil)
@@ -77,10 +78,11 @@ func writeSingleMailStream(f io.Writer, m *MailWithSource, mi int, fName string)
 	if err != nil && ct != "" {
 		return fmt.Errorf("writing message %d header %s content type : %w", mi+1, fName, err)
 	}
-	switch mt {
-	case "multipart/alternative":
+	switch {
+	case strings.HasPrefix(mt, "multipart/"):
+		boundary := mtp["boundary"]
 		mpw := multipart.NewWriter(f)
-		if err := mpw.SetBoundary(mtp["Boundary"]); err != nil {
+		if err := mpw.SetBoundary(boundary); err != nil {
 			return fmt.Errorf("multipart boundary error message %d header %s content type: %w", mi+1, fName, err)
 		}
 		for _, mb := range m.MailBodies {
@@ -91,6 +93,9 @@ func writeSingleMailStream(f io.Writer, m *MailWithSource, mi int, fName string)
 			if _, err := io.Copy(mpwf, mb.Reader()); err != nil && !errors.Is(err, io.EOF) {
 				return fmt.Errorf("writing message %d body %s: %w", mi+1, fName, err)
 			}
+		}
+		if err := mpw.Close(); err != nil {
+			return fmt.Errorf("closing multipart writer message %d %s: %w", mi+1, fName, err)
 		}
 	default:
 		for _, mb := range m.MailBodies {
