@@ -163,8 +163,7 @@ func (ed ExpandedData) WriteTableFile(fName string) error {
 }
 
 func (ed ExpandedData) WriteTableStream(f io.Writer, _ string) error {
-	tabledata.WriteTable(ed, f)
-	return nil
+	return tabledata.WriteTable(ed, f)
 }
 
 // ExpandTransformer explicitly unnests a collection expression per parent entry
@@ -172,6 +171,10 @@ func (ed ExpandedData) WriteTableStream(f io.Writer, _ string) error {
 // (zero children emit zero rows).
 type ExpandTransformer struct {
 	Expression ValueExpression
+}
+
+func (e *ExpandTransformer) PreferredOutputFormat() string {
+	return "table"
 }
 
 var _ Operation = (*ExpandTransformer)(nil)
