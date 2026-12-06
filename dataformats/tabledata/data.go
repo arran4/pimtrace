@@ -17,9 +17,10 @@ type Header interface {
 }
 
 type Row struct {
-	Headers     map[string]int
-	ColumnNames []string
-	Row         []pimtrace.Value
+	Headers         map[string]int
+	ColumnNames     []string
+	CollisionPolicy pimtrace.CollisionPolicy
+	Row             []pimtrace.Value
 }
 
 var _ pimtrace.Entry = (*Row)(nil)

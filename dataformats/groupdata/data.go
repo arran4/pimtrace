@@ -13,10 +13,11 @@ var (
 )
 
 type Row struct {
-	Headers     map[string]int
-	ColumnNames []string
-	Row         []pimtrace.Value
-	Contents    pimtrace.Data
+	Headers         map[string]int
+	ColumnNames     []string
+	CollisionPolicy pimtrace.CollisionPolicy
+	Row             []pimtrace.Value
+	Contents        pimtrace.Data
 }
 
 var _ pimtrace.Entry = (*Row)(nil)
