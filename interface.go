@@ -27,6 +27,13 @@ type TableOutputCapable interface {
 	WriteTableStream(f io.Writer, fName string) error
 }
 
+type JSONOutputCapable interface {
+	WriteJSONFile(fName string) error
+	WriteJSONStream(f io.Writer, fName string) error
+	WriteJSONLFile(fName string) error
+	WriteJSONLStream(f io.Writer, fName string) error
+}
+
 type TSVOutputCapable interface {
 	WriteTSVFile(fName string) error
 	WriteTSVStream(f io.Writer, fName string) error
