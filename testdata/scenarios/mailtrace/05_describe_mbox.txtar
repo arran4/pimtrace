@@ -1,0 +1,27 @@
+Verify mailtrace -describe discovers mail headers from an mbox file without leaking body values.
+
+-- meta.json --
+{
+  "stdout_contains": [
+    "Component   Name",
+    "h.From",
+    "h.Subject",
+    "2/2"
+  ],
+  "no_golden_update": true
+}
+-- args.json --
+["-input", "${WORK}/inbox.mbox", "-input-type", "mbox", "-describe"]
+-- files/inbox.mbox --
+From a@example.com Mon Jan 01 12:00:00 2024
+From: a@example.com
+Subject: One
+
+Secret body one.
+
+From b@example.com Mon Jan 01 12:05:00 2024
+From: b@example.com
+Subject: Two
+
+Secret body two.
+-- stderr.golden --

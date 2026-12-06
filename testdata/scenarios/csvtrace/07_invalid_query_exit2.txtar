@@ -1,0 +1,16 @@
+Verify csvtrace rejects invalid query syntax with exit status 2, diagnostic on stderr, and empty stdout.
+
+-- meta.json --
+{
+  "no_golden_update": true
+}
+-- args.json --
+["-parser", "basic", "-input", "-", "-input-type", "csv", "-output-type", "csv", "bogusop"]
+-- stdin --
+Name,Amount
+Alice,10
+-- exit.txt --
+2
+-- stdout.golden --
+-- stderr.golden --
+Parse Error: unknown expression: bogusop
