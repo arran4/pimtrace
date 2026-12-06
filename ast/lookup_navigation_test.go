@@ -221,4 +221,35 @@ END:VCALENDAR`
 			t.Errorf("expected error from sum on malformed path")
 		}
 	})
+
+	t.Run("duplicate column ErrAmbiguousColumn propagates through Execute, Evaluate, and Filter while positional and alias access succeed", func(t *testing.T) {
+		rows, err := tabledata.ReadCSV(strings.NewReader("Amount,Amount\n10,20\n"), "csv", "dup.csv")
+		if err != nil {
+			t.Fatalf("ReadCSV: %v", err)
+		}
+		if _, err := ast.EntryExpression("c.Amount").Execute(rows[0], &evaluator.Context{}); !errors.Is(err, pimtrace.ErrAmbiguousColumn) {
+			t.Errorf("Execute(c.Amount) err = %v, want ErrAmbiguousColumn", err)
+		}
+		if _, err := ast.EntryExpression("c.Amount").Evaluate(rows[0]); !errors.Is(err, pimtrace.ErrAmbiguousColumn) {
+			t.Errorf("Evaluate(c.Amount) err = %v, want ErrAmbiguousColumn", err)
+		}
+		q := &evaluator.Query{
+			Expression: &evaluator.ComparisonExpression{
+				Operation: "eq",
+				LHS:       ast.EntryExpression("c.Amount"),
+				RHS:       ast.ConstantExpression("10"),
+			},
+		}
+		if _, err := ast.Filter(tabledata.Data(rows), q, &evaluator.Context{}); !errors.Is(err, pimtrace.ErrAmbiguousColumn) {
+			t.Errorf("Filter(c.Amount) err = %v, want ErrAmbiguousColumn", err)
+		}
+		v1, err := ast.EntryExpression("c.#1").Execute(rows[0], &evaluator.Context{})
+		if err != nil || v1.String() != "10" {
+			t.Errorf("Execute(c.#1) = %v, %v; want 10", v1, err)
+		}
+		v2, err := ast.EntryExpression("c.Amount_2").Evaluate(rows[0])
+		if err != nil || v2.(pimtrace.Value).String() != "20" {
+			t.Errorf("Evaluate(c.Amount_2) = %v, %v; want 20", v2, err)
+		}
+	})
 }
