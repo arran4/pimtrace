@@ -1,0 +1,24 @@
+Verify icaltrace reads iCalendar input from stdin and reports the matching event count.
+
+-- args.json --
+["-parser", "basic", "-input", "-", "-input-type", "ical", "-output-type", "count"]
+-- stdin --
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//EN
+BEGIN:VEVENT
+UID:evt-1
+DTSTART:20240101T100000Z
+DTEND:20240101T110000Z
+SUMMARY:Standup
+END:VEVENT
+BEGIN:VEVENT
+UID:evt-2
+DTSTART:20240102T100000Z
+DTEND:20240102T110000Z
+SUMMARY:Review
+END:VEVENT
+END:VCALENDAR
+-- stdout.golden --
+2
+-- stderr.golden --

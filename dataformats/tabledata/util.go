@@ -16,33 +16,51 @@ func RowsToData(r ...[]*Row) (result []Data) {
 }
 
 func ReadCSV(r io.Reader, fType string, fName string, ops ...any) ([]*Row, error) {
-	header := map[string]int{}
+	policy := pimtrace.CollisionPolicyBestEffort
+	for _, op := range ops {
+		if cp, ok := op.(pimtrace.CollisionPolicy); ok && cp != "" {
+			policy = cp
+		}
+	}
+
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
+	var colNames []string
+	var header map[string]int
 	var result []*Row
 	cr := csv.NewReader(r)
 	for l := 0; ; l++ {
-		r, err := cr.Read()
+		rec, err := cr.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			return nil, fmt.Errorf("csv read: %w", err)
 		}
-		if r == nil {
+		if rec == nil {
 			break
 		}
 		if l == 0 {
-			for i, c := range r {
-				header[c] = i
+			colNames = append([]string(nil), rec...)
+			if policy == pimtrace.CollisionPolicyStrict {
+				if _, err := pimtrace.ResolveColumnNames(colNames, pimtrace.CollisionPolicyStrict); err != nil {
+					return nil, fmt.Errorf("csv header %s: %w", fName, err)
+				}
 			}
+			header = pimtrace.BuildUniqueHeaderMap(colNames)
 			continue
 		}
-		rv := make([]pimtrace.Value, len(r))
-		for i, e := range r {
+		rv := make([]pimtrace.Value, len(rec))
+		for i, e := range rec {
 			rv[i] = pimtrace.SimpleStringValue(e)
 		}
 		result = append(result, &Row{
-			Headers: header,
-			Row:     rv,
+			Headers:         header,
+			ColumnNames:     colNames,
+			CollisionPolicy: storedPolicy,
+			Row:             rv,
 		})
 	}
 	return result, nil
