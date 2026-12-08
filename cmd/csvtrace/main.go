@@ -18,6 +18,14 @@ var (
 	customOutputs = [][2]string{}
 )
 
+var csvSupportedInputTypes = []string{"csv"}
+
+func inferCSVInputType(inputFile string) (string, error) {
+	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
+		{Suffix: ".csv", InputType: "csv"},
+	}, csvSupportedInputTypes)
+}
+
 func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name string) *shared.Config {
 	return &shared.Config{
 		Stdout:         stdout,
@@ -33,6 +41,8 @@ func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name st
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return dataformats.OutputHandler(data, outputType, outputFile, customOutputs, stdout)
 		},
+		InferInputType:      inferCSVInputType,
+		SupportedInputTypes: csvSupportedInputTypes,
 	}
 }
 
@@ -43,9 +53,9 @@ func main() {
 func PrintQueryHelp(w io.Writer, parser string) {
 	_, _ = fmt.Fprintln(w, "This tool is for helping you filter, query and summarize CSV/data files in a comprehensible way")
 	_, _ = fmt.Fprintln(w, "The usage is as follows:")
-	_, _ = fmt.Fprintln(w, "\tcsvtrace -parser basic -input jobs.csv -input-type csv -output table $QUERY")
-	_, _ = fmt.Fprintln(w, "In this example it selects the basic parser, reads from jobs.csv, of the type csv. Outputs a table")
-	_, _ = fmt.Fprintln(w, "and runs query $QUERY. You are required to specify all of these arguments.")
+	_, _ = fmt.Fprintln(w, "\tcsvtrace -input jobs.csv -output-type table $QUERY")
+	_, _ = fmt.Fprintln(w, "\tcsvtrace -parser basic -input jobs.csv -input-type csv -output-type table $QUERY")
+	_, _ = fmt.Fprintln(w, "By default -parser defaults to basic and -input-type is inferred from known extensions (.csv); specify -input-type explicitly when reading stdin.")
 	_, _ = fmt.Fprintln(w, "")
 	switch parser {
 	case "basic":
