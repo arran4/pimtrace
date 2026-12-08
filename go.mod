@@ -9,10 +9,10 @@ require (
 	github.com/arran4/lookup v1.0.4
 	github.com/emersion/go-mbox v1.0.4
 	github.com/emersion/go-message v0.18.2
-	github.com/goodsign/monday v1.0.2
 	github.com/google/go-cmp v0.7.0
 	github.com/jhillyerd/enmime v1.3.0
 	github.com/olekukonko/tablewriter v0.0.5
+	golang.org/x/tools v0.45.0
 	gonum.org/v1/plot v0.17.0
 )
 
@@ -31,8 +31,8 @@ require (
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/ssor/bom v0.0.0-20170718123548-6386211fdfcf // indirect
 	golang.org/x/image v0.41.0 // indirect
-	golang.org/x/net v0.55.0 // indirect
-	golang.org/x/text v0.37.0 // indirect
+	golang.org/x/net v0.56.0 // indirect
+	golang.org/x/text v0.38.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 

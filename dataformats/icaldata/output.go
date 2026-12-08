@@ -25,8 +25,7 @@ func (icd Data) WriteTableFile(fName string) error {
 }
 
 func (icd Data) WriteTableStream(f io.Writer, fName string) error {
-	tabledata.WriteTable(icd, f)
-	return nil
+	return tabledata.WriteTable(icd, f)
 }
 
 func (icd Data) WriteICalFile(fName string) error {

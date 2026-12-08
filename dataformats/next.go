@@ -3,7 +3,6 @@ package dataformats
 import (
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"pimtrace/fsys"
 )
@@ -23,10 +22,10 @@ func ReadFile[T any](fType string, fName string, next Next[T], ops ...any) (res 
 	}
 	defer func() {
 		if cerr := f.Close(); cerr != nil {
-			if err == nil {
-				err = fmt.Errorf("closing file %s: %w", fName, cerr)
-			} else {
-				log.Printf("Error closing file: %s: %s", fName, cerr)
+			var fatal bool
+			fatal, err = CombineCloserError(err, cerr, fmt.Sprintf("closing file %s", fName))
+			if fatal {
+				res = nil
 			}
 		}
 	}()
@@ -35,10 +34,10 @@ func ReadFile[T any](fType string, fName string, next Next[T], ops ...any) (res 
 		for i := range closers {
 			fc := closers[len(closers)-i-1]
 			if cerr := fc.Close(); cerr != nil {
-				if err == nil {
-					err = fmt.Errorf("closing ReaderStreamMapper: %w", cerr)
-				} else {
-					log.Printf("error closing ReaderStreamMapper: %s", cerr)
+				var fatal bool
+				fatal, err = CombineCloserError(err, cerr, "closing ReaderStreamMapper")
+				if fatal {
+					res = nil
 				}
 			}
 		}
@@ -46,5 +45,5 @@ func ReadFile[T any](fType string, fName string, next Next[T], ops ...any) (res 
 	if err != nil {
 		return nil, err
 	}
-	return next(ff, fType, fName)
+	return next(ff, fType, fName, FilterSemanticOptions(ops)...)
 }

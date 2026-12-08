@@ -1,0 +1,15 @@
+Verify csvtrace -describe inspects stdin CSV headers and observed types without leaking data values.
+
+-- args.json --
+["-input", "-", "-input-type", "csv", "-describe"]
+-- stdin --
+Category,Amount
+Food,100
+-- stdout.golden --
+Note: Values are sampled up to a maximum of 1000 records to infer types.
+
+Component   Name       Expression   Observed Types   Matches (Sampled)
+---------   ----       ----------   --------------   -----------------
+table       Amount     c.Amount     string           1/1
+table       Category   c.Category   string           1/1
+-- stderr.golden --

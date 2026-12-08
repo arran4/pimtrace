@@ -15,7 +15,7 @@
 | `f.month[String]` | Converts time string to a date and returns the month number of that date |
 | `f.month[Integer]` | Converts Unix time to a date and returns the month number of that date |
 | `f.sum` | Returns integer 1 |
-| `f.sum[Any]` | Returns the sum of integer values of the elements returned |
+| `f.sum[Any]` | Returns the exact integer or decimal sum of numeric values (skipping blank/null values; failing on non-numeric or non-finite inputs and integer overflow) |
 | `f.weekday[String]` | Converts time string to a date and returns the weekday name (e.g. Monday) of that date |
 | `f.weekday[Integer]` | Converts Unix time to a date and returns the weekday name (e.g. Monday) of that date |
 | `f.year[String]` | Converts time string to a date and returns the year number of that date |
