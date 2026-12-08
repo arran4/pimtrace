@@ -1,0 +1,23 @@
+baseURL = "https://arran4.github.io/pimtrace/"
+languageCode = "en-us"
+title = "PIMTrace"
+theme = "book"
+
+disableKinds = ["taxonomy", "term"]
+enableGitInfo = false
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = false
+  [markup.tableOfContents]
+    startLevel = 1
+
+[params]
+  BookTheme = "auto"
+  BookSection = "docs"
+  BookToC = true
+  BookSearch = true
+  BookRepo = "https://github.com/arran4/pimtrace"
+  BookEditPath = "edit/main/docs"
+  description = "Command-line query tools for CSV, Email/Mbox, and iCalendar data"

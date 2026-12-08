@@ -142,6 +142,8 @@ func getFloat64(v pimtrace.Value) *float64 {
 	case pimtrace.SimpleIntegerValue:
 		f := float64(tv)
 		return &f
+	case pimtrace.SimpleDecimalValue:
+		return tv.Float64()
 	}
 	if f := v.Float64(); f != nil {
 		return f
@@ -158,6 +160,12 @@ func getFloat64(v pimtrace.Value) *float64 {
 }
 
 func isNumeric(v pimtrace.Value) bool {
+	if v == nil {
+		return false
+	}
+	if _, isBlank, _, err := pimtrace.ParseExactNumeric(v); err == nil && !isBlank {
+		return true
+	}
 	return getFloat64(v) != nil
 }
 
@@ -166,21 +174,28 @@ func toNumeric(v pimtrace.Value) (pimtrace.Value, error) {
 		return nil, fmt.Errorf("empty/nil value")
 	}
 	switch tv := v.(type) {
-	case pimtrace.SimpleFloatValue, pimtrace.SimpleIntegerValue:
+	case pimtrace.SimpleFloatValue, pimtrace.SimpleIntegerValue, pimtrace.SimpleDecimalValue:
+		if _, _, _, err := pimtrace.ParseExactNumeric(tv); err != nil {
+			return nil, err
+		}
 		return tv, nil
 	}
-	s := strings.TrimSpace(v.String())
-	if s == "" {
-		return nil, fmt.Errorf("empty string")
-	}
-	f, err := strconv.ParseFloat(s, 64)
+	dec, isBlank, _, err := pimtrace.ParseExactNumeric(v)
 	if err != nil {
 		return nil, fmt.Errorf("not numeric: %w", err)
 	}
-	return pimtrace.SimpleFloatValue(f), nil
+	if isBlank {
+		return nil, fmt.Errorf("empty string")
+	}
+	return dec, nil
 }
 
 func compareNumeric(a, b pimtrace.Value) (int, error) {
+	da, aBlank, _, errA := pimtrace.ParseExactNumeric(a)
+	db, bBlank, _, errB := pimtrace.ParseExactNumeric(b)
+	if errA == nil && errB == nil && !aBlank && !bBlank {
+		return da.Cmp(db), nil
+	}
 	af := getFloat64(a)
 	bf := getFloat64(b)
 
