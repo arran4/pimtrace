@@ -26,7 +26,7 @@ func InputHandler(inputType string, inputFile string, ops ...any) (pimtrace.Data
 	case "csv":
 		switch inputFile {
 		case "-":
-			nm, err := tabledata.ReadCSV(r, inputType, inputFile)
+			nm, err := tabledata.ReadCSV(r, inputType, inputFile, ops...)
 			if err != nil {
 				return nil, err
 			}

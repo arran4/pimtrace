@@ -63,7 +63,11 @@ toolname -input <file> -input-type <type> -parser basic -output-type <type> [QUE
 *   `-input-type <type>`: Specifies the input format. (Defaults to `list`, which prints available types and exits).
 *   `-output-type <type>`: Specifies the output format. (Defaults to `list`, which prints available types and exits).
 *   `-parser basic`: **Required.** Specifies the query parser to use.
+*   `-column-policy <policy>`: Controls duplicate column handling (`best-effort` default preserves raw headers/values and resolves unique aliases when needed; `rename` materializes deterministic `_N` suffixes; `strict` rejects duplicate headers/projections).
 *   `[QUERY]`: The sequence of operations to perform on the data.
+
+### Duplicate Columns & Positional Access
+Duplicate CSV headers and projected columns are preserved in order rather than silently overwriting earlier columns. When a column name is ambiguous, name-based access (`c.Amount`) returns an error instead of guessing; select columns unambiguously via 1-based positional syntax (`c.#1`, `c.#2`), resolved unique aliases (`c.Amount_2`), or explicit `f.as[c.#2,.FirstAmount]` renaming.
 
 ## Exit Codes and Streams
 
