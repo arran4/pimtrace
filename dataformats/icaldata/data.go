@@ -77,13 +77,38 @@ func (s *ICalWithSource) HeadersStringArray() (result []string) {
 	return
 }
 
+func (s *ICalWithSource) propertyIndices(prop string) []int {
+	var idxs []int
+	if s.ComponentBase != nil {
+		for i, p := range s.ComponentBase.Properties {
+			if p.IANAToken == prop {
+				idxs = append(idxs, i)
+			}
+		}
+	}
+	if len(idxs) == 0 && s.Header != nil {
+		if i, ok := s.Header[prop]; ok && s.ComponentBase != nil && i >= 0 && i < len(s.ComponentBase.Properties) {
+			idxs = append(idxs, i)
+		}
+	}
+	return idxs
+}
+
 func (s *ICalWithSource) StringArray(header []string) (result []string) {
 	for _, h := range header {
-		i, ok := s.Header[h]
-		if !ok {
+		idxs := s.propertyIndices(h)
+		if len(idxs) == 0 {
 			continue
 		}
-		result = append(result, s.ComponentBase.Properties[i].Value)
+		if len(idxs) == 1 {
+			result = append(result, s.ComponentBase.Properties[idxs[0]].Value)
+			continue
+		}
+		vals := make([]string, 0, len(idxs))
+		for _, idx := range idxs {
+			vals = append(vals, s.ComponentBase.Properties[idx].Value)
+		}
+		result = append(result, strings.Join(vals, ", "))
 	}
 	return
 }
@@ -135,27 +160,41 @@ func (s *ICalWithSource) getPropertyValue(prop string, index int) (pimtrace.Valu
 	return pimtrace.SimpleStringValue(origValue), nil
 }
 
+func (s *ICalWithSource) getPropertyValues(prop string) (pimtrace.Value, error) {
+	idxs := s.propertyIndices(prop)
+	if len(idxs) == 0 {
+		return nil, fmt.Errorf("iCal get %w, %s", ErrHeaderError, prop)
+	}
+	if len(idxs) == 1 {
+		return s.getPropertyValue(prop, idxs[0])
+	}
+	vals := make([]pimtrace.Value, 0, len(idxs))
+	for _, idx := range idxs {
+		v, err := s.getPropertyValue(prop, idx)
+		if err != nil {
+			return nil, err
+		}
+		vals = append(vals, v)
+	}
+	return pimtrace.SimpleArrayValue(vals), nil
+}
+
 func (s *ICalWithSource) Get(key string) (pimtrace.Value, error) {
 	ks := strings.SplitN(key, ".", 2)
 	switch ks[0] {
 	case "sz", "sized":
+		if s.ComponentBase == nil {
+			return pimtrace.SimpleIntegerValue(0), nil
+		}
 		return pimtrace.SimpleIntegerValue(len(s.ComponentBase.Properties)), nil
 	case "p", "property":
 		if len(ks) < 2 || ks[1] == "" {
 			return nil, fmt.Errorf("iCal get %w, %s", ErrHeaderError, key)
 		}
-		i, ok := s.Header[ks[1]]
-		if !ok {
-			return nil, fmt.Errorf("iCal get %w, %s", ErrHeaderError, key)
-		}
-		return s.getPropertyValue(ks[1], i)
+		return s.getPropertyValues(ks[1])
 	default:
 		if len(ks) > 1 {
-			i, ok := s.Header[ks[0]]
-			if !ok {
-				return nil, fmt.Errorf("iCal get %w, %s", ErrHeaderError, key)
-			}
-			return s.getPropertyValue(ks[0], i)
+			return s.getPropertyValues(ks[0])
 		}
 		return nil, fmt.Errorf("iCal get %w, %s", ErrKeyNotFound, key)
 	}

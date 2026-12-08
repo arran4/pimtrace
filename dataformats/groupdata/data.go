@@ -54,14 +54,15 @@ func (s *Row) Get(key string) (pimtrace.Value, error) {
 	case "sz", "sized":
 		return pimtrace.SimpleIntegerValue(s.Contents.Len()), nil
 	case "h", "header", "c", "column":
-		if len(ks) > 1 {
-			v, found, err := tabledata.LookupColumnValue(s.ColumnNames, s.Headers, s.Row, ks[1])
-			if err != nil {
-				return nil, err
-			}
-			if found {
-				return v, nil
-			}
+		if len(ks) < 2 {
+			return nil, fmt.Errorf("group row %w: %s", ErrKeyNotFound, key)
+		}
+		v, found, err := tabledata.LookupColumnValue(s.ColumnNames, s.Headers, s.Row, ks[1])
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			return v, nil
 		}
 		fallthrough
 	default:
