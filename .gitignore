@@ -15,3 +15,6 @@
 /text1.out
 /text2.out
 vendor/
+/docs/public/
+/docs/resources/
+.hugo_build.lock

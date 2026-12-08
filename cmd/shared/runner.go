@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -57,6 +58,8 @@ func Run(c *Config) int {
 		versionFlag  = f.Bool("version", false, "Prints the version")
 		helpFlag     = f.Bool("help", false, "Prints help")
 		describeFlag   = f.Bool("describe", false, "Discovers and describes the available schema/fields")
+		strictFlag     = f.Bool("strict", false, "Fail on unreadable records (strict mode)")
+		failOnPartial  = f.Bool("fail-on-partial", false, "Exit with non-zero status if any records were skipped")
 		progress       *bool
 		includeGeneric *bool
 	)
@@ -133,14 +136,26 @@ func Run(c *Config) int {
 	if c.Progressor && progress != nil && *progress {
 		iops = append(iops, "progressor")
 	}
+	if *strictFlag {
+		iops = append(iops, dataformats.StrictMode(true))
+	}
+
 	if c.IncludeGeneric && includeGeneric != nil && *includeGeneric {
 		iops = append(iops, pimtrace.IncludeGenericComponents(true))
 	}
 
+	var hasPartialResult bool
+
 	data, err := c.InputHandler(*inputType, *inputFile, iops...)
 	if err != nil {
-		_, _ = fmt.Fprintf(c.Stderr, "Read Error: %s\n", err)
-		return 1
+		var partial *pimtrace.PartialResultError
+		if errors.As(err, &partial) {
+			_, _ = fmt.Fprintf(c.Stderr, "Warning: %s\n", partial.Error())
+			hasPartialResult = true
+		} else {
+			_, _ = fmt.Fprintf(c.Stderr, "Read Error: %s\n", err)
+			return 1
+		}
 	}
 
 	for _, notice := range diag.Notices {
@@ -155,6 +170,9 @@ func Run(c *Config) int {
 		if err := dataformats.PrintDiscoveredComponents(diag.DiscoveredComponents, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
 			return 1
+		}
+		if hasPartialResult && *failOnPartial {
+			return 3
 		}
 		return 0
 	}
@@ -195,6 +213,10 @@ func Run(c *Config) int {
 			_, _ = fmt.Fprintf(c.Stderr, "Write Error: %s\n", err)
 			return 1
 		}
+	}
+
+	if hasPartialResult && *failOnPartial {
+		return 3
 	}
 
 	return 0
