@@ -1,0 +1,17 @@
+Verify icaltrace -help prints CLI usage, iCalendar grammar help, and supported formats to stdout with empty stderr and exit 0.
+
+-- meta.json --
+{
+  "stdout_contains": [
+    "Usage:  icaltrace [Flags] [Query]",
+    "-input-type string",
+    "-output-type string",
+    "List of supported input types:",
+    "ical"
+  ],
+  "no_golden_update": true
+}
+-- args.json --
+["-help"]
+-- stdin --
+-- stderr.golden --

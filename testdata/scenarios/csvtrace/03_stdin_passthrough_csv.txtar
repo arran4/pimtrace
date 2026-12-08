@@ -1,0 +1,13 @@
+Verify csvtrace reads CSV from stdin and writes identical CSV rows to stdout when no query operations are given.
+
+-- args.json --
+["-parser", "basic", "-input", "-", "-input-type", "csv", "-output", "-", "-output-type", "csv"]
+-- stdin --
+Name,Amount
+Alice,30
+Bob,25
+-- stdout.golden --
+Name,Amount
+Alice,30
+Bob,25
+-- stderr.golden --

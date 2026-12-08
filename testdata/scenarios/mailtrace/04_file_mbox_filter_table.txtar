@@ -1,0 +1,23 @@
+Verify mailtrace filters a named mbox file and projects selected headers into an ASCII table.
+
+-- args.json --
+["-parser", "basic", "-input", "${WORK}/inbox.mbox", "-input-type", "mbox", "-output-type", "table", "filter", "h.Subject", "contains", ".Invoice", "into", "table", "h.From", "h.Subject"]
+-- files/inbox.mbox --
+From billing@example.com Mon Jan 01 12:00:00 2024
+From: billing@example.com
+Subject: Monthly Invoice
+
+Attached invoice.
+
+From news@example.com Mon Jan 01 12:05:00 2024
+From: news@example.com
+Subject: Weekly Newsletter
+
+News update.
+-- stdout.golden --
++---------------------+-----------------+
+|        FROM         |     SUBJECT     |
++---------------------+-----------------+
+| billing@example.com | Monthly Invoice |
++---------------------+-----------------+
+-- stderr.golden --

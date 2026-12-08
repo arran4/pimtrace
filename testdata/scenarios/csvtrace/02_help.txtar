@@ -1,0 +1,18 @@
+Verify csvtrace -help prints CLI usage, basic grammar help, and supported formats to stdout with empty stderr and exit 0.
+
+-- meta.json --
+{
+  "stdout_contains": [
+    "Usage:  csvtrace [Flags] [Query]",
+    "-input-type string",
+    "-output-type string",
+    "List of supported input types:",
+    "List of supported output types:",
+    "f.sum[Any]"
+  ],
+  "no_golden_update": true
+}
+-- args.json --
+["-help"]
+-- stdin --
+-- stderr.golden --
