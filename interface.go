@@ -33,3 +33,8 @@ type JSONOutputCapable interface {
 	WriteJSONLFile(fName string) error
 	WriteJSONLStream(f io.Writer, fName string) error
 }
+
+type TSVOutputCapable interface {
+	WriteTSVFile(fName string) error
+	WriteTSVStream(f io.Writer, fName string) error
+}

@@ -152,6 +152,7 @@ For comprehensive information on how to construct queries, use functions, and se
 *   **Table**: ASCII table.
 *   **CSV**: Good for piping into other tools.
 *   **JSON / JSONL / NDJSON**: Row objects for tabular/projected/summary data (e.g., `-output-type json` or `-output-type jsonl | jq .`).
+*   **TSV**: Tab-separated values (`-output-type tsv`) for `cut`/`awk` pipelines. Escapes `\`, `\t`, `\n`, and `\r` as `\\`, `\t`, `\n`, `\r` to keep one record per line (note: downstream `cut`/`awk` scripts see those escape sequences when fields contain embedded tabs or newlines).
 *   **Plot**: Generate simple bar charts (e.g., `-output-type plot.bar -output chart.png`).
 *   **List**: Prints available formats (this is the default behavior if `-input-type` or `-output-type` are omitted).
 

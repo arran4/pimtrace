@@ -10,7 +10,16 @@ import (
 
 var _ pimtrace.ICalFileOutputCapable = (*Data)(nil)
 var _ pimtrace.CSVOutputCapable = (*Data)(nil)
+var _ pimtrace.TSVOutputCapable = (*Data)(nil)
 var _ pimtrace.TableOutputCapable = (*Data)(nil)
+
+func (icd Data) WriteTSVFile(fName string) error {
+	return pimtrace.WriteFileWrapper("TSV", fName, icd.WriteTSVStream)
+}
+
+func (icd Data) WriteTSVStream(f io.Writer, fName string) error {
+	return tabledata.WriteTsv(icd, f)
+}
 
 func (icd Data) WriteCSVFile(fName string) error {
 	return pimtrace.WriteFileWrapper("CSV", fName, icd.WriteCSVStream)
