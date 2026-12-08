@@ -1,0 +1,13 @@
+Verify csvtrace returns exit status 1 and a Read Error on stderr when the named input file does not exist.
+
+-- meta.json --
+{
+  "no_golden_update": true
+}
+-- args.json --
+["-parser", "basic", "-input", "${WORK}/missing.csv", "-input-type", "csv", "-output-type", "csv"]
+-- exit.txt --
+1
+-- stdout.golden --
+-- stderr.golden --
+Read Error: reading csv ${WORK}/missing.csv: open ${WORK}/missing.csv: no such file or directory

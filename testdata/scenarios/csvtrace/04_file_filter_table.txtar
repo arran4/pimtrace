@@ -1,0 +1,17 @@
+Verify csvtrace filters a named CSV file, projects columns into a table, and prints an ASCII table on stdout.
+
+-- args.json --
+["-parser", "basic", "-input", "${WORK}/expenses.csv", "-input-type", "csv", "-output-type", "table", "filter", "c.Amount", "gt", ".20", "sort", "c.Amount", "desc", "into", "table", "c.Item", "c.Amount"]
+-- files/expenses.csv --
+Item,Amount
+Coffee,5
+Lunch,25
+Book,40
+-- stdout.golden --
++-------+--------+
+| ITEM  | AMOUNT |
++-------+--------+
+| Book  |     40 |
+| Lunch |     25 |
++-------+--------+
+-- stderr.golden --

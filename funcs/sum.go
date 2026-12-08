@@ -1,6 +1,9 @@
 package funcs
 
 import (
+	"fmt"
+	"math"
+	"math/big"
 	"pimtrace"
 	"pimtrace/dataformats/groupdata"
 
@@ -22,7 +25,7 @@ func (c Sum[T]) Arguments() []ArgumentList {
 		},
 		{
 			Args:        []Argument{Any},
-			Description: "Returns the sum of integer values of the elements returned",
+			Description: "Returns the exact integer or decimal sum of numeric values (skipping blank/null values; failing on non-numeric or non-finite inputs and integer overflow)",
 		},
 	}
 }
@@ -35,17 +38,39 @@ func (c Sum[T]) Run(d pimtrace.Entry, args []T, ctx *evaluator.Context) (pimtrac
 	if !ok {
 		return pimtrace.SimpleIntegerValue(1), nil
 	}
-	value := 0
+
+	acc := pimtrace.NewSimpleDecimalValue(big.NewInt(0), 0)
+	hadFraction := false
+
 	for i := 0; i < dd.Contents.Len(); i++ {
 		e := dd.Contents.Entry(i)
 		r, err := args[0].Execute(e, ctx)
 		if err != nil {
 			return nil, err
 		}
-		i := r.Integer()
-		if i != nil {
-			value += *i
+		dec, isBlank, hasFrac, err := pimtrace.ParseExactNumeric(r)
+		if err != nil {
+			return nil, fmt.Errorf("sum row %d: %w", i+1, err)
 		}
+		if isBlank {
+			continue
+		}
+		if hasFrac {
+			hadFraction = true
+		}
+		acc = acc.Add(dec)
 	}
-	return pimtrace.SimpleIntegerValue(value), nil
+
+	if !hadFraction && acc.Scale() == 0 {
+		c := acc.Coeff()
+		if !c.IsInt64() {
+			return nil, fmt.Errorf("sum: %w: %s", pimtrace.ErrNumericOverflow, acc.String())
+		}
+		i64 := c.Int64()
+		if i64 < math.MinInt || i64 > math.MaxInt {
+			return nil, fmt.Errorf("sum: %w: %s", pimtrace.ErrNumericOverflow, acc.String())
+		}
+		return pimtrace.SimpleIntegerValue(int(i64)), nil
+	}
+	return acc, nil
 }

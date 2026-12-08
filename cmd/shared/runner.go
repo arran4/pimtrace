@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -55,8 +56,10 @@ func Run(c *Config) int {
 		columnPolicy = f.String("column-policy", string(pimtrace.CollisionPolicyBestEffort), "Duplicate column policy: best-effort, strict, or rename")
 		versionFlag  = f.Bool("version", false, "Prints the version")
 		helpFlag     = f.Bool("help", false, "Prints help")
-		describeFlag = f.Bool("describe", false, "Discovers and describes the available schema/fields")
-		progress     *bool
+		describeFlag   = f.Bool("describe", false, "Discovers and describes the available schema/fields")
+		strictFlag     = f.Bool("strict", false, "Fail on unreadable records (strict mode)")
+		failOnPartial  = f.Bool("fail-on-partial", false, "Exit with non-zero status if any records were skipped")
+		progress       *bool
 	)
 
 	if c.Progressor {
@@ -127,17 +130,31 @@ func Run(c *Config) int {
 	if c.Progressor && progress != nil && *progress {
 		iops = append(iops, "progressor")
 	}
+	if *strictFlag {
+		iops = append(iops, dataformats.StrictMode(true))
+	}
+
+	var hasPartialResult bool
 
 	data, err := c.InputHandler(*inputType, *inputFile, iops...)
 	if err != nil {
-		_, _ = fmt.Fprintf(c.Stderr, "Read Error: %s\n", err)
-		return 1
+		var partial *pimtrace.PartialResultError
+		if errors.As(err, &partial) {
+			_, _ = fmt.Fprintf(c.Stderr, "Warning: %s\n", partial.Error())
+			hasPartialResult = true
+		} else {
+			_, _ = fmt.Fprintf(c.Stderr, "Read Error: %s\n", err)
+			return 1
+		}
 	}
 
 	if *describeFlag {
 		if err := dataformats.DescribeAndPrint(data, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
 			return 1
+		}
+		if hasPartialResult && *failOnPartial {
+			return 3
 		}
 		return 0
 	}
@@ -178,6 +195,10 @@ func Run(c *Config) int {
 			_, _ = fmt.Fprintf(c.Stderr, "Write Error: %s\n", err)
 			return 1
 		}
+	}
+
+	if hasPartialResult && *failOnPartial {
+		return 3
 	}
 
 	return 0
