@@ -153,6 +153,14 @@ icaltrace -input alarms.ics -input-type ical -parser basic -output-type table \
   into table parent.p.SUMMARY child.p.ACTION child.p.TRIGGER child.p.TRIGGER.type
 ```
 
+Native iCalendar export vs tabular projection:
+- Use `-output-type ical` without `into table` to export matching components while preserving calendar metadata (`PRODID`, `CALSCALE`, original `METHOD` if present), `VTIMEZONE` definitions, nested `VALARM`s, repeated properties, and passthrough extension components:
+```bash
+icaltrace -input calendar.ics -input-type ical -parser basic -output-type ical \
+  filter p.SUMMARY icontains .Sync
+```
+- Use `into table ...` with `-output-type table` or `-output-type csv` when projecting rows into a flat table.
+
 ---
 
 ## Pipelines (stdin/stdout)

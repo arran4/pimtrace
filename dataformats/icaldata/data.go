@@ -13,12 +13,23 @@ var (
 	ErrHeaderError = errors.New("header error")
 )
 
+// SourceCalendarMetadata retains calendar-level properties, timezone definitions,
+// and non-row passthrough components from the parsed source calendar so native
+// iCalendar output preserves metadata and extensions without inventing fields.
+type SourceCalendarMetadata struct {
+	SourceFile            string
+	CalendarProperties    []ics.CalendarProperty
+	Timezones             []*ics.VTimezone
+	PassthroughComponents []ics.Component
+}
+
 type ICalWithSource struct {
 	Component     ics.Component
 	ComponentBase *ics.ComponentBase
 	SourceType    string
 	SourceFile    string
 	Header        map[string]int
+	CalendarMeta  *SourceCalendarMetadata
 }
 
 var _ pimtrace.Entry = (*ICalWithSource)(nil)
@@ -311,3 +322,68 @@ func (icd Data) NewSelf() pimtrace.Data {
 }
 
 var _ pimtrace.Data = Data(nil)
+
+// SourceMetadataCollector captures parsed SourceCalendarMetadata even when a
+// calendar yields zero queryable row entries (e.g., VTIMEZONE-only or extension-only).
+type SourceMetadataCollector struct {
+	Sources []*SourceCalendarMetadata
+}
+
+func (*SourceMetadataCollector) SemanticStreamOption() {}
+
+// CalendarData preserves parsed calendar-level metadata, timezones, and passthrough
+// components independently of surviving query rows (including zero-row results).
+type CalendarData struct {
+	Entries []*ICalWithSource
+	Sources []*SourceCalendarMetadata
+}
+
+func (cd *CalendarData) Truncate(n int) pimtrace.Data {
+	if n < 0 {
+		n = 0
+	}
+	if n > len(cd.Entries) {
+		n = len(cd.Entries)
+	}
+	cd.Entries = cd.Entries[:n]
+	return cd
+}
+
+func (cd *CalendarData) SetEntry(n int, entry pimtrace.Entry) pimtrace.Data {
+	for n > len(cd.Entries) {
+		cd.Entries = append(cd.Entries, nil)
+	}
+	iw, _ := entry.(*ICalWithSource)
+	if n == len(cd.Entries) {
+		cd.Entries = append(cd.Entries, iw)
+	} else {
+		cd.Entries[n] = iw
+	}
+	return cd
+}
+
+func (cd *CalendarData) Len() int {
+	return len(cd.Entries)
+}
+
+func (cd *CalendarData) Entry(n int) pimtrace.Entry {
+	if n >= len(cd.Entries) || n < 0 {
+		return nil
+	}
+	return cd.Entries[n]
+}
+
+func (cd *CalendarData) Self() []*ICalWithSource {
+	return cd.Entries
+}
+
+func (cd *CalendarData) NewSelf() pimtrace.Data {
+	sourcesCopy := make([]*SourceCalendarMetadata, len(cd.Sources))
+	copy(sourcesCopy, cd.Sources)
+	return &CalendarData{
+		Entries: make([]*ICalWithSource, 0),
+		Sources: sourcesCopy,
+	}
+}
+
+var _ pimtrace.Data = (*CalendarData)(nil)

@@ -22,6 +22,12 @@ type IncludeGenericComponents bool
 // error identifying the component token instead of skipping or generically exposing them.
 type StrictGenericComponents bool
 
+// SemanticStreamOption marks non-stream-wrapping policy or metadata collector
+// options that should be forwarded through ReadFile/ReadTarStream to stream parsers.
+type SemanticStreamOption interface {
+	SemanticStreamOption()
+}
+
 // DiscoveredComponent describes a valid extension/non-default component observed
 // during input parsing so schema discovery (-describe) can surface it even when
 // excluded from default query rows.
