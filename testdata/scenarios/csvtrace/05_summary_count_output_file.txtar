@@ -1,0 +1,15 @@
+Verify csvtrace summarizes a named CSV file and writes the resulting CSV to a named -output file with empty stdout and stderr.
+
+-- args.json --
+["-parser", "basic", "-input", "${WORK}/expenses.csv", "-input-type", "csv", "-output", "${WORK}/summary.csv", "-output-type", "csv", "into", "summary", "c.Category", "calculate", "f.sum[c.Amount]", "sort", "c.Category", "asc"]
+-- files/expenses.csv --
+Category,Amount
+Food,100
+Travel,45
+Food,50
+-- stdout.golden --
+-- stderr.golden --
+-- expected_files/summary.csv --
+Category,sum-Amount
+Food,150
+Travel,45

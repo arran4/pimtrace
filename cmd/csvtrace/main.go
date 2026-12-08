@@ -18,13 +18,13 @@ var (
 	customOutputs = [][2]string{}
 )
 
-func main() {
-	os.Exit(shared.Run(&shared.Config{
-		Stdout:         os.Stdout,
-		Stderr:         os.Stderr,
-		Stdin:          os.Stdin,
-		Args:           os.Args[1:],
-		Name:           os.Args[0],
+func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name string) *shared.Config {
+	return &shared.Config{
+		Stdout:         stdout,
+		Stderr:         stderr,
+		Stdin:          stdin,
+		Args:           args,
+		Name:           name,
 		PrintQueryHelp: PrintQueryHelp,
 		PrintVersion: func(w io.Writer) {
 			_, _ = fmt.Fprintln(w, version, commit, date)
@@ -33,7 +33,11 @@ func main() {
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return dataformats.OutputHandler(data, outputType, outputFile, customOutputs, stdout)
 		},
-	}))
+	}
+}
+
+func main() {
+	os.Exit(shared.Run(newConfig(os.Stdin, os.Stdout, os.Stderr, os.Args[1:], os.Args[0])))
 }
 
 func PrintQueryHelp(w io.Writer, parser string) {
