@@ -95,7 +95,7 @@ type EntryExpression string
 
 func (ve EntryExpression) ColumnName() string {
 	ss := strings.SplitN(string(ve), ".", 2)
-	s := ""
+	s := ss[0]
 	if len(ss) > 1 {
 		s = ss[1]
 	}

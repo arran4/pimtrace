@@ -30,7 +30,8 @@ type Config struct {
 	InputHandler   func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
 	OutputHandler  func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
 
-	Progressor bool
+	Progressor     bool
+	IncludeGeneric bool
 }
 
 func Run(c *Config) int {
@@ -60,10 +61,14 @@ func Run(c *Config) int {
 		strictFlag     = f.Bool("strict", false, "Fail on unreadable records (strict mode)")
 		failOnPartial  = f.Bool("fail-on-partial", false, "Exit with non-zero status if any records were skipped")
 		progress       *bool
+		includeGeneric *bool
 	)
 
 	if c.Progressor {
 		progress = f.Bool("progress", false, "Report progress")
+	}
+	if c.IncludeGeneric {
+		includeGeneric = f.Bool("include-generic", false, "Include non-standard/extension components (e.g. X-*) in query results")
 	}
 
 	printUsage := func(w io.Writer) {
@@ -125,13 +130,18 @@ func Run(c *Config) int {
 
 	var iops []any
 	iops = append(iops, struct{ io.Reader }{c.Stdin}) // Ensure stdin injected
-	iops = append(iops, policy)
+	diag := &pimtrace.DiagnosticCollector{}
+	iops = append(iops, diag, policy)
 
 	if c.Progressor && progress != nil && *progress {
 		iops = append(iops, "progressor")
 	}
 	if *strictFlag {
 		iops = append(iops, dataformats.StrictMode(true))
+	}
+
+	if c.IncludeGeneric && includeGeneric != nil && *includeGeneric {
+		iops = append(iops, pimtrace.IncludeGenericComponents(true))
 	}
 
 	var hasPartialResult bool
@@ -148,8 +158,16 @@ func Run(c *Config) int {
 		}
 	}
 
+	for _, notice := range diag.Notices {
+		_, _ = fmt.Fprintf(c.Stderr, "Notice: %s\n", notice)
+	}
+
 	if *describeFlag {
 		if err := dataformats.DescribeAndPrint(data, c.Stdout); err != nil {
+			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
+			return 1
+		}
+		if err := dataformats.PrintDiscoveredComponents(diag.DiscoveredComponents, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
 			return 1
 		}
