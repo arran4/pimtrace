@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"pimtrace"
+	"pimtrace/dataformats/tabledata"
 	"strings"
 )
 
@@ -12,9 +13,11 @@ var (
 )
 
 type Row struct {
-	Headers  map[string]int
-	Row      []pimtrace.Value
-	Contents pimtrace.Data
+	Headers         map[string]int
+	ColumnNames     []string
+	CollisionPolicy pimtrace.CollisionPolicy
+	Row             []pimtrace.Value
+	Contents        pimtrace.Data
 }
 
 var _ pimtrace.Entry = (*Row)(nil)
@@ -28,19 +31,21 @@ func (s *Row) Self() *Row {
 	return s
 }
 
-func (s *Row) HeadersStringArray() (result []string) {
-	result = make([]string, len(s.Headers))
-	for h, i := range s.Headers {
-		result[i] = h
-	}
-	return
+func (s *Row) HeadersStringArray() []string {
+	return tabledata.OrderedHeaders(s.ColumnNames, s.Headers)
 }
 
-func (s *Row) StringArray(header []string) (result []string) {
-	for _, v := range s.Row {
-		result = append(result, v.String())
-	}
-	return
+func (s *Row) StringArray(header []string) []string {
+	return tabledata.OrderedStringArray(s.ColumnNames, s.Headers, s.Row, header)
+}
+
+func (s *Row) SchemaFields() []pimtrace.FieldDescriptor {
+	return tabledata.OrderedSchemaFields(s.ColumnNames, s.Headers, "group")
+}
+
+func (s *Row) EffectiveColumnNames(policy pimtrace.CollisionPolicy) ([]string, error) {
+	names := tabledata.OrderedHeaders(s.ColumnNames, s.Headers)
+	return pimtrace.ResolveColumnNames(names, policy)
 }
 
 func (s *Row) Get(key string) (pimtrace.Value, error) {
@@ -49,12 +54,24 @@ func (s *Row) Get(key string) (pimtrace.Value, error) {
 	case "sz", "sized":
 		return pimtrace.SimpleIntegerValue(s.Contents.Len()), nil
 	case "h", "header", "c", "column":
-		ks = ks[1:]
+		if len(ks) < 2 {
+			return nil, fmt.Errorf("group row %w: %s", ErrKeyNotFound, key)
+		}
+		v, found, err := tabledata.LookupColumnValue(s.ColumnNames, s.Headers, s.Row, ks[1])
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			return v, nil
+		}
 		fallthrough
 	default:
-		n, ok := s.Headers[ks[0]]
-		if ok && len(ks) > 0 {
-			return s.Row[n], nil
+		v, found, err := tabledata.LookupColumnValue(s.ColumnNames, s.Headers, s.Row, key)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			return v, nil
 		}
 		var r []pimtrace.Value
 		for i := 0; i < s.Contents.Len(); i++ {

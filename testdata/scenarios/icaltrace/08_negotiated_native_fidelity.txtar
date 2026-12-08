@@ -1,0 +1,40 @@
+Verify icaltrace infers .ics input, negotiates native ical output on a zero-row filter, and preserves calendar properties, VTIMEZONE, and passthrough X-* extensions without resurrecting filtered events.
+
+-- meta.json --
+{
+  "no_golden_update": true,
+  "stdout_contains": [
+    "PRODID:-//ExampleCorp//CalendarApp//EN",
+    "X-WR-CALNAME:Engineering Milestones",
+    "BEGIN:VTIMEZONE",
+    "TZID:America/New_York",
+    "BEGIN:X-VENDOR-CONFIG"
+  ],
+  "stderr_contains": [
+    "Notice: source"
+  ]
+}
+-- args.json --
+["-input", "${WORK}/cal.ics", "filter", "p.SUMMARY", "eq", ".DoesNotMatchAnything"]
+-- files/cal.ics --
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//ExampleCorp//CalendarApp//EN
+X-WR-CALNAME:Engineering Milestones
+BEGIN:VTIMEZONE
+TZID:America/New_York
+BEGIN:STANDARD
+DTSTART:19701101T020000
+TZOFFSETFROM:-0400
+TZOFFSETTO:-0500
+TZNAME:EST
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:drop-1
+SUMMARY:Should Not Survive
+END:VEVENT
+BEGIN:X-VENDOR-CONFIG
+UID:vendor-1
+END:X-VENDOR-CONFIG
+END:VCALENDAR

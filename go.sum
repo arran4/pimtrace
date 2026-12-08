@@ -23,8 +23,8 @@ github.com/arran4/go-evaluator v0.0.3 h1:oTOc/CBVF5kOcp4syT5HXSK6PbolMWxXDJNJYoo
 github.com/arran4/go-evaluator v0.0.3/go.mod h1:p+McKwxzKdxZZG8pLZ+SlOEwWPeTqssAe0A654bl+x8=
 github.com/arran4/golang-ical v0.3.5 h1:bbz6ld4dC+MmCKiFfOd6SkmIGnhNMBACZ485ULh7p9A=
 github.com/arran4/golang-ical v0.3.5/go.mod h1:OnguFgjN0Hmx8jzpmWcC+AkHio94ujmLHKoaef7xQh8=
-github.com/arran4/lookup v1.0.4 h1:fBqMpHZ1F8Ne8/CaQJoQgHhzrjIiTxX61Hf+UK1S1ek=
-github.com/arran4/lookup v1.0.4/go.mod h1:oFjS+YXC/snPYa4VR9126p0eSjfpRsJmTj9J+iGj3RM=
+github.com/arran4/lookup v1.0.7 h1:Qsshu+Pv3u36VLu3amGLTDZBrL71GeIxKffRs8CitMc=
+github.com/arran4/lookup v1.0.7/go.mod h1:XpCoWCxrzyn/0ve5F2aw1k8EGq+HArNYbM+mSeDCLH8=
 github.com/cention-sany/utf7 v0.0.0-20170124080048-26cad61bd60a h1:MISbI8sU/PSK/ztvmWKFcI7UGb5/HQT7B+i3a2myKgI=
 github.com/cention-sany/utf7 v0.0.0-20170124080048-26cad61bd60a/go.mod h1:2GxOXOlEPAMFPfp014mK1SWq8G8BN8o7/dfYqJrVGn8=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=

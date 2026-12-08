@@ -11,7 +11,6 @@ import (
 	"unicode"
 
 	"github.com/arran4/go-evaluator"
-	"github.com/arran4/lookup"
 )
 
 var (
@@ -96,7 +95,7 @@ type EntryExpression string
 
 func (ve EntryExpression) ColumnName() string {
 	ss := strings.SplitN(string(ve), ".", 2)
-	s := ""
+	s := ss[0]
 	if len(ss) > 1 {
 		s = ss[1]
 	}
@@ -109,7 +108,7 @@ func (ve EntryExpression) ColumnName() string {
 }
 
 func (ve EntryExpression) Execute(d pimtrace.Entry, ctx *evaluator.Context) (pimtrace.Value, error) {
-	return d.Get(string(ve))
+	return ResolveEntryPath(d, string(ve))
 }
 
 func (ve EntryExpression) Evaluate(d interface{}, opts ...any) (interface{}, error) {
@@ -118,19 +117,19 @@ func (ve EntryExpression) Evaluate(d interface{}, opts ...any) (interface{}, err
 	}
 	eEntry, ok := d.(pimtrace.Entry)
 	if !ok {
-		return nil, fmt.Errorf("invalid entry type")
+		return nil, fmt.Errorf("invalid entry type %T", d)
 	}
-
-	// Create adapter
-	ep := NewEntryPathor(eEntry)
-
-	// Use lookup to traverse
-	// We need to pass the path string(ve) which might be "c.date"
-	// lookup.Reflect(ep) returns a Reflector wrapping EntryPathor.
-	// Reflector.Find(path) will call EntryPathor.Find(path) because we implemented Finder interface check in Reflector.
-
-	res := lookup.Reflect(ep).Find(string(ve))
-	return res.Raw(), nil
+	val, err := ResolveEntryPath(eEntry, string(ve))
+	if err != nil {
+		// In boolean filter expressions, an absent optional field evaluates as nil
+		// rather than aborting the entire dataset, whereas syntax, nil-entry, and
+		// evaluation/parse errors always propagate.
+		if isMissingFieldError(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return val, nil
 }
 
 type OpFunc func(pimtrace.Value, pimtrace.Value) (bool, error)
@@ -261,6 +260,19 @@ type EvaluatorFunctionExpression struct {
 }
 
 func (fe *EvaluatorFunctionExpression) ColumnName() string {
+	if fn, ok := funcs.Functions[ValueExpression]()[fe.Function]; ok {
+		if cn, ok := fn.(funcs.ColumnNamer[ValueExpression]); ok {
+			var veArgs []ValueExpression
+			for _, arg := range fe.Args {
+				if ve, ok := arg.(ValueExpression); ok {
+					veArgs = append(veArgs, ve)
+				}
+			}
+			if name := cn.ColumnName(veArgs); name != "" {
+				return name
+			}
+		}
+	}
 	elems := []string{fe.Function}
 	for _, arg := range fe.Args {
 		if c, ok := arg.(ValueExpression); ok {
@@ -326,30 +338,62 @@ type ColumnExpression struct {
 	Operation ValueExpression
 }
 
+const ColumnPolicyKey = "pimtrace.column_policy"
+
+func collisionPolicyFromContext(ctx *evaluator.Context) pimtrace.CollisionPolicy {
+	if ctx != nil && ctx.Variables != nil {
+		if cp, ok := ctx.Variables[ColumnPolicyKey].(pimtrace.CollisionPolicy); ok && cp != "" {
+			return cp
+		}
+	}
+	return pimtrace.CollisionPolicyBestEffort
+}
+
 type TableTransformer struct {
 	Columns []*ColumnExpression
 }
 
 func (t *TableTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pimtrace.Data, error) {
-	headers := map[string]int{}
+	colNames := make([]string, len(t.Columns))
 	for i, c := range t.Columns {
-		headers[c.Name] = i
+		colNames[i] = c.Name
 	}
+	policy := collisionPolicyFromContext(ctx)
+	if policy == pimtrace.CollisionPolicyStrict {
+		if _, err := pimtrace.ResolveColumnNames(colNames, policy); err != nil {
+			return nil, fmt.Errorf("into table: %w", err)
+		}
+	}
+	effectiveNames := colNames
+	if policy == pimtrace.CollisionPolicyRename {
+		var err error
+		effectiveNames, err = pimtrace.ResolveColumnNames(colNames, policy)
+		if err != nil {
+			return nil, fmt.Errorf("into table: %w", err)
+		}
+	}
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
+	headers := pimtrace.BuildUniqueHeaderMap(effectiveNames)
 	td := make([]*tabledata.Row, d.Len())
 	for i := 0; i < d.Len(); i++ {
 		r := make([]pimtrace.Value, len(t.Columns))
 		e := d.Entry(i)
-		for i, c := range t.Columns {
+		for ci, c := range t.Columns {
 			// Context is now passed to all ValueExpressions
 			v, err := c.Operation.Execute(e, ctx)
 			if err != nil {
 				return nil, err
 			}
-			r[i] = v
+			r[ci] = v
 		}
 		td[i] = &tabledata.Row{
-			Headers: headers,
-			Row:     r,
+			Headers:         headers,
+			ColumnNames:     effectiveNames,
+			CollisionPolicy: storedPolicy,
+			Row:             r,
 		}
 	}
 	return tabledata.Data(td), nil
@@ -476,21 +520,40 @@ type GroupTransformer struct {
 }
 
 func (g *GroupTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pimtrace.Data, error) {
-	headers := map[string]int{}
+	colNames := make([]string, len(g.Columns))
 	for i, c := range g.Columns {
-		headers[c.Name] = i
+		colNames[i] = c.Name
 	}
+	policy := collisionPolicyFromContext(ctx)
+	if policy == pimtrace.CollisionPolicyStrict {
+		if _, err := pimtrace.ResolveColumnNames(colNames, policy); err != nil {
+			return nil, fmt.Errorf("into summary: %w", err)
+		}
+	}
+	effectiveNames := colNames
+	if policy == pimtrace.CollisionPolicyRename {
+		var err error
+		effectiveNames, err = pimtrace.ResolveColumnNames(colNames, policy)
+		if err != nil {
+			return nil, fmt.Errorf("into summary: %w", err)
+		}
+	}
+	storedPolicy := policy
+	if storedPolicy == pimtrace.CollisionPolicyBestEffort {
+		storedPolicy = ""
+	}
+	headers := pimtrace.BuildUniqueHeaderMap(effectiveNames)
 	td := make([]*groupdata.Row, 0)
 	pos := map[string]int{}
 	for i := 0; i < d.Len(); i++ {
 		r := make([]pimtrace.Value, len(g.Columns))
 		e := d.Entry(i)
-		for i, c := range g.Columns {
+		for ci, c := range g.Columns {
 			v, err := c.Operation.Execute(e, ctx)
 			if err != nil {
 				return nil, err
 			}
-			r[i] = v
+			r[ci] = v
 		}
 		key := pimtrace.SimpleArrayValue(r).String()
 		if p, ok := pos[key]; ok {
@@ -500,9 +563,11 @@ func (g *GroupTransformer) Execute(d pimtrace.Data, ctx *evaluator.Context) (pim
 			self := d.NewSelf()
 			self = self.SetEntry(self.Len(), e)
 			td = append(td, &groupdata.Row{
-				Headers:  headers,
-				Row:      pimtrace.SimpleArrayValue(r),
-				Contents: self,
+				Headers:         headers,
+				ColumnNames:     effectiveNames,
+				CollisionPolicy: storedPolicy,
+				Row:             pimtrace.SimpleArrayValue(r),
+				Contents:        self,
 			})
 		}
 	}

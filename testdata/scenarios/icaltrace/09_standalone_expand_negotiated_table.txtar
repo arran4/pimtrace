@@ -1,0 +1,30 @@
+Verify icaltrace standalone expand negotiates ASCII table output when -output-type is omitted.
+
+-- meta.json --
+{
+  "no_golden_update": true,
+  "stdout_contains": [
+    "CHILD INDEX",
+    "DISPLAY",
+    "EMAIL"
+  ]
+}
+-- args.json --
+["-input", "${WORK}/alarms.ics", "expand", "sub.VALARM"]
+-- files/alarms.ics --
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//Expand//EN
+BEGIN:VEVENT
+UID:evt-1
+SUMMARY:Standup
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT10M
+END:VALARM
+BEGIN:VALARM
+ACTION:EMAIL
+TRIGGER:-PT5M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

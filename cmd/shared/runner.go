@@ -26,14 +26,17 @@ type Config struct {
 
 	Name string
 
-	PrintQueryHelp      func(w io.Writer, parser string)
-	PrintVersion        func(w io.Writer)
-	InputHandler        func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
-	OutputHandler       func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
-	InferInputType      func(inputFile string) (string, error)
-	SupportedInputTypes []string
+	PrintQueryHelp         func(w io.Writer, parser string)
+	PrintVersion           func(w io.Writer)
+	InputHandler           func(inputType string, inputFile string, ops ...any) (pimtrace.Data, error)
+	OutputHandler          func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error
+	InferInputType         func(inputFile string) (string, error)
+	SupportedInputTypes    []string
+	NativeOutputPreference func(inputType string) string
+	SupportsOutputType     func(data pimtrace.Data, outputType string) bool
 
-	Progressor bool
+	Progressor     bool
+	IncludeGeneric bool
 }
 
 func Run(c *Config) int {
@@ -53,19 +56,24 @@ func Run(c *Config) int {
 	var (
 		inputType    = f.String("input-type", "list", "The input type (inferred from known file extensions; required for stdin)")
 		inputFile    = f.String("input", "-", "Input file or - for stdin")
-		outputType   = f.String("output-type", "list", "The output type")
+		outputType   = f.String("output-type", "list", "The output type (negotiated from input and query when omitted; falls back to list)")
 		outputFile   = f.String("output", "-", "Output file or - for stdout")
 		parser       = f.String("parser", "basic", "Select the query parser (defaults to `basic`, currently the only supported parser)")
+		columnPolicy = f.String("column-policy", string(pimtrace.CollisionPolicyBestEffort), "Duplicate column policy: best-effort, strict, or rename")
 		versionFlag  = f.Bool("version", false, "Prints the version")
 		helpFlag     = f.Bool("help", false, "Prints help")
 		describeFlag   = f.Bool("describe", false, "Discovers and describes the available schema/fields")
 		strictFlag     = f.Bool("strict", false, "Fail on unreadable records (strict mode)")
 		failOnPartial  = f.Bool("fail-on-partial", false, "Exit with non-zero status if any records were skipped")
 		progress       *bool
+		includeGeneric *bool
 	)
 
 	if c.Progressor {
 		progress = f.Bool("progress", false, "Report progress")
+	}
+	if c.IncludeGeneric {
+		includeGeneric = f.Bool("include-generic", false, "Include non-standard/extension components (e.g. X-*) in query results")
 	}
 
 	printUsage := func(w io.Writer) {
@@ -142,14 +150,25 @@ func Run(c *Config) int {
 	// Since basic parser allows empty trailing tokens, we skip the secondary "f.NArg() == 0" check.
 	// This also resolves a staticcheck SA9003 empty branch warning.
 
+	policy, err := pimtrace.ParseCollisionPolicy(*columnPolicy)
+	if err != nil {
+		_, _ = fmt.Fprintf(c.Stderr, "Error parsing flags: %v\n", err)
+		return 2
+	}
+
 	var iops []any
 	iops = append(iops, struct{ io.Reader }{c.Stdin}) // Ensure stdin injected
+	diag := &pimtrace.DiagnosticCollector{}
+	iops = append(iops, diag, policy)
 
 	if c.Progressor && progress != nil && *progress {
 		iops = append(iops, "progressor")
 	}
 	if *strictFlag {
 		iops = append(iops, dataformats.StrictMode(true))
+	}
+	if c.IncludeGeneric && includeGeneric != nil && *includeGeneric {
+		iops = append(iops, pimtrace.IncludeGenericComponents(true))
 	}
 
 	var hasPartialResult bool
@@ -166,8 +185,16 @@ func Run(c *Config) int {
 		}
 	}
 
+	for _, notice := range diag.Notices {
+		_, _ = fmt.Fprintf(c.Stderr, "Notice: %s\n", notice)
+	}
+
 	if *describeFlag {
 		if err := dataformats.DescribeAndPrint(data, c.Stdout); err != nil {
+			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
+			return 1
+		}
+		if err := dataformats.PrintDiscoveredComponents(diag.DiscoveredComponents, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Describe Error: %s\n", err)
 			return 1
 		}
@@ -197,6 +224,9 @@ func Run(c *Config) int {
 				"month": &funcs.MonthAdapter{},
 				"as":    &funcs.AsAdapter{},
 			},
+			Variables: map[string]interface{}{
+				ast.ColumnPolicyKey: policy,
+			},
 		}
 		data, err = ops.Execute(data, ctx)
 		if err != nil {
@@ -205,8 +235,19 @@ func Run(c *Config) int {
 		}
 	}
 
+	resolvedOutputType := ResolveOutputType(
+		explicit["output-type"],
+		*outputType,
+		resolvedInputType,
+		ops,
+		data,
+		c.NativeOutputPreference,
+		c.SupportsOutputType,
+		c.Stderr,
+	)
+
 	if c.OutputHandler != nil {
-		if err := c.OutputHandler(data, *outputType, *outputFile, c.Stdout); err != nil {
+		if err := c.OutputHandler(data, resolvedOutputType, *outputFile, c.Stdout); err != nil {
 			_, _ = fmt.Fprintf(c.Stderr, "Write Error: %s\n", err)
 			return 1
 		}

@@ -18,14 +18,6 @@ var (
 	customOutputs = [][2]string{}
 )
 
-var csvSupportedInputTypes = []string{"csv"}
-
-func inferCSVInputType(inputFile string) (string, error) {
-	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
-		{Suffix: ".csv", InputType: "csv"},
-	}, csvSupportedInputTypes)
-}
-
 func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name string) *shared.Config {
 	return &shared.Config{
 		Stdout:         stdout,
@@ -41,8 +33,27 @@ func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name st
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return dataformats.OutputHandler(data, outputType, outputFile, customOutputs, stdout)
 		},
-		InferInputType:      inferCSVInputType,
-		SupportedInputTypes: csvSupportedInputTypes,
+		InferInputType:         inferCSVInputType,
+		SupportedInputTypes:    csvSupportedInputTypes,
+		NativeOutputPreference: csvNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
+	}
+}
+
+var csvSupportedInputTypes = []string{"csv"}
+
+func inferCSVInputType(inputFile string) (string, error) {
+	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
+		{Suffix: ".csv", InputType: "csv"},
+	}, csvSupportedInputTypes)
+}
+
+func csvNativeOutputPreference(inputType string) string {
+	switch inputType {
+	case "csv":
+		return "csv"
+	default:
+		return "list"
 	}
 }
 

@@ -17,15 +17,6 @@ var (
 	date    = "unknown"
 )
 
-var icalSupportedInputTypes = []string{"ical"}
-
-func inferICalInputType(inputFile string) (string, error) {
-	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
-		{Suffix: ".ics", InputType: "ical"},
-		{Suffix: ".ical", InputType: "ical"},
-	}, icalSupportedInputTypes)
-}
-
 func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name string) *shared.Config {
 	return &shared.Config{
 		Stdout:         stdout,
@@ -41,8 +32,29 @@ func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name st
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
-		InferInputType:      inferICalInputType,
-		SupportedInputTypes: icalSupportedInputTypes,
+		InferInputType:         inferICalInputType,
+		SupportedInputTypes:    icalSupportedInputTypes,
+		NativeOutputPreference: icalNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
+		IncludeGeneric:         true,
+	}
+}
+
+var icalSupportedInputTypes = []string{"ical"}
+
+func inferICalInputType(inputFile string) (string, error) {
+	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
+		{Suffix: ".ics", InputType: "ical"},
+		{Suffix: ".ical", InputType: "ical"},
+	}, icalSupportedInputTypes)
+}
+
+func icalNativeOutputPreference(inputType string) string {
+	switch inputType {
+	case "ical":
+		return "ical"
+	default:
+		return "list"
 	}
 }
 

@@ -17,19 +17,6 @@ var (
 	date    = "unknown"
 )
 
-var mailSupportedInputTypes = []string{"mailfile", "mbox", "mboxgz", "mboxtar", "mboxtargz"}
-
-func inferMailInputType(inputFile string) (string, error) {
-	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
-		{Suffix: ".mbox.tar.gz", InputType: "mboxtargz"},
-		{Suffix: ".mbox.tgz", InputType: "mboxtargz"},
-		{Suffix: ".mbox.tar", InputType: "mboxtar"},
-		{Suffix: ".mbox.gz", InputType: "mboxgz"},
-		{Suffix: ".mbox", InputType: "mbox"},
-		{Suffix: ".eml", InputType: "mailfile"},
-	}, mailSupportedInputTypes)
-}
-
 func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name string) *shared.Config {
 	return &shared.Config{
 		Stdout:         stdout,
@@ -45,9 +32,35 @@ func newConfig(stdin io.Reader, stdout, stderr io.Writer, args []string, name st
 		OutputHandler: func(data pimtrace.Data, outputType string, outputFile string, stdout io.Writer) error {
 			return OutputHandler(data, outputType, outputFile, stdout)
 		},
-		InferInputType:      inferMailInputType,
-		SupportedInputTypes: mailSupportedInputTypes,
-		Progressor:          true,
+		InferInputType:         inferMailInputType,
+		SupportedInputTypes:    mailSupportedInputTypes,
+		NativeOutputPreference: mailNativeOutputPreference,
+		SupportsOutputType:     shared.SupportsStandardOutputType,
+		Progressor:             true,
+	}
+}
+
+var mailSupportedInputTypes = []string{"mailfile", "mbox", "mboxgz", "mboxtar", "mboxtargz"}
+
+func inferMailInputType(inputFile string) (string, error) {
+	return shared.InferInputTypeByExtension(inputFile, []shared.ExtensionRule{
+		{Suffix: ".mbox.tar.gz", InputType: "mboxtargz"},
+		{Suffix: ".mbox.tgz", InputType: "mboxtargz"},
+		{Suffix: ".mbox.tar", InputType: "mboxtar"},
+		{Suffix: ".mbox.gz", InputType: "mboxgz"},
+		{Suffix: ".mbox", InputType: "mbox"},
+		{Suffix: ".eml", InputType: "mailfile"},
+	}, mailSupportedInputTypes)
+}
+
+func mailNativeOutputPreference(inputType string) string {
+	switch inputType {
+	case "mailfile":
+		return "mailfile"
+	case "mbox", "mboxgz", "mboxtar", "mboxtargz":
+		return "mbox"
+	default:
+		return "list"
 	}
 }
 

@@ -1,0 +1,36 @@
+Verify mailtrace infers .mbox input, negotiates mbox output for recovered valid messages, reports structured partial-result diagnostics on stderr, and exits 3 with -fail-on-partial.
+
+-- meta.json --
+{
+  "no_golden_update": true,
+  "stdout_contains": [
+    "Subject: Valid One",
+    "Subject: Valid Three"
+  ],
+  "stderr_contains": [
+    "Warning: partial result:",
+    "skipped 1 records:",
+    "record 2:",
+    "unable to locate boundary param"
+  ]
+}
+-- args.json --
+["-input", "${WORK}/mixed.mbox", "-fail-on-partial", "filter", "h.Subject", "icontains", ".Valid"]
+-- files/mixed.mbox --
+From one@example.com Wed Jun 19 12:00:00 2024
+From: one@example.com
+Subject: Valid One
+
+Body one
+From bad@example.com Wed Jun 19 12:01:00 2024
+Subject: Broken Two
+Content-Type: multipart/mixed; boundary=""
+
+Broken body
+From three@example.com Wed Jun 19 12:02:00 2024
+From: three@example.com
+Subject: Valid Three
+
+Body three
+-- exit.txt --
+3

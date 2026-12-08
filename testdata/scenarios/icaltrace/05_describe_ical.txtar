@@ -16,10 +16,11 @@ END:VCALENDAR
 -- stdout.golden --
 Note: Values are sampled up to a maximum of 1000 records to infer types.
 
-Component   Name      Expression   Observed Types   Matches (Sampled)
----------   ----      ----------   --------------   -----------------
-VEVENT      DTEND     p.DTEND      string           1/1
-VEVENT      DTSTART   p.DTSTART    string           1/1
-VEVENT      SUMMARY   p.SUMMARY    string           1/1
-VEVENT      UID       p.UID        string           1/1
+Component   Name        Expression   Observed Types   Matches (Sampled)
+---------   ----        ----------   --------------   -----------------
+VEVENT      DTEND       p.DTEND      string           1/1
+VEVENT      DTSTART     p.DTSTART    string           1/1
+VEVENT      SUMMARY     p.SUMMARY    string           1/1
+VEVENT      UID         p.UID        string           1/1
+VEVENT      component   component    string           1/1
 -- stderr.golden --
