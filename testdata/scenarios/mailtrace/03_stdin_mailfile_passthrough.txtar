@@ -1,0 +1,19 @@
+Verify mailtrace reads a single mail message from stdin and passes it through in mailfile format.
+
+-- meta.json --
+{
+  "stdout_contains": [
+    "From: alice@example.com",
+    "Subject: Hello",
+    "Body line."
+  ],
+  "no_golden_update": true
+}
+-- args.json --
+["-parser", "basic", "-input", "-", "-input-type", "mailfile", "-output", "-", "-output-type", "mailfile"]
+-- stdin --
+From: alice@example.com
+Subject: Hello
+
+Body line.
+-- stderr.golden --
