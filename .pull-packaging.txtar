@@ -1,0 +1,13 @@
+-- config.json --
+{
+  "targets": {
+    "cask": {},
+    "arch": {},
+    "nix": {},
+    "ebuild-binary": {
+      "category": "net-misc"
+    }
+  }
+}
+-- adoption-blockers.txt --
+Repository LICENSE is dual-licensed with AGPLv3 text and alternative commercial terms; confirm precise SPDX grant before packaging. Discover all GoReleaser build commands (legacy ebuild installs only csvtrace), verify declared members, docs and native installs; wire release hook.
