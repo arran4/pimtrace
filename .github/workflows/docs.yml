@@ -81,7 +81,6 @@ jobs:
           test -f docs/public/index.html
           test -f docs/public/docs/start-here/index.html
           test -f docs/public/docs/guides/query-mental-model/index.html
-          test -f docs/public/docs/guides/upcoming-pr-forest/index.html
           test -f docs/public/docs/reference/index.html
           grep -q "/pimtrace/" docs/public/index.html
           python3 - <<'PY'

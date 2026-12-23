@@ -2,6 +2,8 @@
 title: "Guides"
 weight: 20
 bookCollapseSection: true
+aliases:
+  - /docs/guides/upcoming-pr-forest/
 ---
 
 # Guides
