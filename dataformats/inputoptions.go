@@ -44,6 +44,8 @@ func FilterSemanticOptions(ops []any) []any {
 		switch v := op.(type) {
 		case StrictMode:
 			semantic = append(semantic, v)
+		case pimtrace.CollisionPolicy:
+			semantic = append(semantic, v)
 		case string:
 			if v == "strict" {
 				semantic = append(semantic, v)
@@ -224,6 +226,8 @@ func ReaderStreamMapperOptionProcessor(f io.Reader, ops []any) (io.Reader, []io.
 			// Injected stdout/stderr
 		case StrictMode:
 			// Semantic parsing policy handled by readers
+		case pimtrace.CollisionPolicy:
+			// Semantic column collision policy handled by table/group readers
 		case string:
 			// "progressor" flag passing; "strict" handled by readers
 			switch op {

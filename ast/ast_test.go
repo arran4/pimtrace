@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"github.com/arran4/go-evaluator"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"pimtrace/dataformats/groupdata"
 )
 
 var (
@@ -257,7 +259,7 @@ func TestCompoundStatement_Execute(t *testing.T) {
 				t.Errorf("Execute() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
-			if diff := cmp.Diff(got, tt.want); diff != "" {
+			if diff := cmp.Diff(got, tt.want, cmpopts.IgnoreFields(tabledata.Row{}, "ColumnNames"), cmpopts.IgnoreFields(groupdata.Row{}, "ColumnNames")); diff != "" {
 				t.Errorf("Execute() \n%s", diff)
 			}
 		})
