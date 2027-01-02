@@ -465,6 +465,28 @@ jobs:
             fi
           done
 
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+      - name: Generate read-only Gentoo candidate from exact historical release
+        if: github.event_name == 'pull_request'
+        uses: arran4/pull-packager@v0.1.20
+        with:
+          mode: release
+          tag: v1.3.17
+          output: package-candidate
+      - name: Verify generated package and index
+        if: github.event_name == 'pull_request'
+        run: bash scripts/verify-gentoo-candidate.sh package-candidate v1.3.17
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: gentoo-package-candidate
+          path: package-candidate/
+          if-no-files-found: error
+          retention-days: 1
+
   release-ready:
     name: Release Quality Gates Passed
     needs: [route, validation, build, artifact-smoke]
@@ -533,3 +555,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
+      - name: Attach stable Gentoo package definitions
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: arran4/pull-packager@v0.1.20
+        with:
+          mode: release
+          tag: ${{ github.ref_name }}
+          output: package-candidate
+          upload: 'true'
+      - name: Verify indexed draft and publish existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            bash scripts/verify-gentoo-candidate.sh package-candidate "$TAG"
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            gh release download "$TAG" --pattern pull-packager-index.json --pattern '*.ebuild' --pattern '*.ebuild.metadata.xml' --dir "$tmp"
+            bash scripts/verify-gentoo-candidate.sh "$tmp" "$TAG"
+            cmp package-candidate/pull-packager-index.json "$tmp/pull-packager-index.json"
+            gh release edit "$TAG" --draft=false
+          else
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+          fi

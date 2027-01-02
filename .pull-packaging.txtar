@@ -1,0 +1,41 @@
+Producer for the existing Gentoo binary package; release artifacts are supplied by GoReleaser.
+-- config.json --
+{
+  "description": "Query CSV, iCalendar and email files using a natural CLI query language",
+  "homepage": "https://github.com/arran4/pimtrace",
+  "license": "AGPL-3.0-only",
+  "gentoo-metadata": {
+    "maintainers": [
+      {
+        "type": "person",
+        "email": "gentoo@arran4.com",
+        "name": "Arran Ubels"
+      }
+    ]
+  },
+  "targets": {
+    "ebuild-binary": {
+      "category": "net-misc",
+      "id": "pimtrace-bin",
+      "binary": "csvtrace",
+      "bindir": "/opt/bin",
+      "restrict": "mirror strip test",
+      "runtime-dependencies": "amd64? ( >=sys-libs/glibc-2.34 )",
+      "dobin": [
+        "csvtrace",
+        "icaltrace",
+        "mailtrace"
+      ],
+      "dodoc": [
+        "LICENSE",
+        "readme.MD"
+      ],
+      "arm-variant": "ignore",
+      "keywords": [
+        "~amd64",
+        "~arm64",
+        "~x86"
+      ]
+    }
+  }
+}
